@@ -140,3 +140,28 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 - [ ] 数据库定时备份 `/root/oj/data/postgres`。
 - [ ] 如需 >8 人并发考试：升 CPU/内存 或加 judge（需配套升 CPU）。
 - [ ] 若升级/重建 OnlineJudgeFE 官方包，需重新套用：页脚补丁、烟花/气球/金币前端 IIFE、admin 金币列。
+
+---
+
+## 11. 去掉「不安全」= 先 ICP 备案，再一键 HTTPS
+
+**根因（2026-12-04 实测）**
+- `http://bdcode.top/` 返回 **403「Non-compliance ICP Filing」**：域名**未做 ICP 备案**，阿里云拦截 80 端口。
+- `https://bdcode.top/` 目前可通(200)，但用的是 OJ 容器的**自签证书** → 浏览器显示「不安全」。
+
+**路线**：先完成 ICP 备案（阿里云 beian.aliyun.com，个人需身份证+人脸，初审 1~2 工作日 + 管局终审约 7~20 工作日，通过后拿到备案号并把域名接入本服务器，80/443 放开）。
+
+**备案通过后，一键启用 HTTPS（自动签发+自动续期 Let's Encrypt 正式证书，HTTP→HTTPS 跳转）**：
+```bash
+bash /root/oj/setup_https.sh        # 默认域名 bdcode.top；脚本已随仓库在 scripts/setup_https.sh
+```
+脚本做的事：预检 80 是否仍被备案拦截（拦截则中止）→ 把 OJ 后端改到 `127.0.0.1:8080`（腾出公网 80/443，原 compose 备份为 `docker-compose.yml.bak-https`）→ 安装并配置 Caddy 反代 `bdcode.top → 127.0.0.1:8080`（自动申请/续期证书、自动 http→https）→ 把 `website_base_url` 设为 `https://bdcode.top` → 验证。证书由 Caddy 自动续期，无需再管。
+
+**备案号悬挂（拿到备案号后）**：登录后台 → 网站设置 → 页脚，在现有 HTML 末尾加上（把 `X ICP备XXXXXXXX号-X` 换成你的真实备案号，前缀按备案省份如「浙」）：
+```html
+<p style="text-align:center">
+  <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">X ICP备XXXXXXXX号-X</a>
+</p>
+```
+
+**若不想等备案**：可改用 Cloudflare 前置（CF 边缘提供有效证书、回源走非 80 端口，规避未备案拦截）——但用户已选择走 ICP 备案。
