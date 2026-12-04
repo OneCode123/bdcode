@@ -2,7 +2,7 @@ FROM alpine:3.19 AS downloader
 
 WORKDIR /app
 COPY dist.zip .
-RUN set -ex && apk add --no-cache unzip && unzip -o dist.zip
+RUN set -ex && sed -i s#dl-cdn.alpinelinux.org#mirrors.aliyun.com#g /etc/apk/repositories && apk add --no-cache unzip && unzip -o dist.zip
 
 FROM python:3.12-alpine
 ARG TARGETARCH
