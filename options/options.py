@@ -103,6 +103,10 @@ class OptionKeys:
     judge_server_token = "judge_server_token"
     throttling = "throttling"
     languages = "languages"
+    ac_celebrate_text = "ac_celebrate_text"
+    ac_celebrate_subtitle = "ac_celebrate_subtitle"
+    ac_celebrate_show_subtitle = "ac_celebrate_show_subtitle"
+    ac_celebrate_enabled = "ac_celebrate_enabled"
 
 
 class OptionDefaultValue:
@@ -117,6 +121,10 @@ class OptionDefaultValue:
     throttling = {"ip": {"capacity": 100, "fill_rate": 0.1, "default_capacity": 50},
                   "user": {"capacity": 20, "fill_rate": 0.03, "default_capacity": 10}}
     languages = languages
+    ac_celebrate_text = "\u606d\u559c\u901a\u8fc7"
+    ac_celebrate_subtitle = "ACCEPTED \u00b7 \u5168\u90e8\u6d4b\u8bd5\u70b9\u901a\u8fc7"
+    ac_celebrate_show_subtitle = True
+    ac_celebrate_enabled = True
 
 
 class _SysOptionsMeta(type):
@@ -228,6 +236,38 @@ class _SysOptionsMeta(type):
     @submission_list_show_all.setter
     def submission_list_show_all(cls, value):
         cls._set_option(OptionKeys.submission_list_show_all, value)
+    @my_property(ttl=DEFAULT_SHORT_TTL)
+    def ac_celebrate_text(cls):
+        return cls._get_option(OptionKeys.ac_celebrate_text)
+
+    @ac_celebrate_text.setter
+    def ac_celebrate_text(cls, value):
+        cls._set_option(OptionKeys.ac_celebrate_text, value)
+
+    @my_property(ttl=DEFAULT_SHORT_TTL)
+    def ac_celebrate_subtitle(cls):
+        return cls._get_option(OptionKeys.ac_celebrate_subtitle)
+
+    @ac_celebrate_subtitle.setter
+    def ac_celebrate_subtitle(cls, value):
+        cls._set_option(OptionKeys.ac_celebrate_subtitle, value)
+
+    @my_property(ttl=DEFAULT_SHORT_TTL)
+    def ac_celebrate_show_subtitle(cls):
+        return cls._get_option(OptionKeys.ac_celebrate_show_subtitle)
+
+    @ac_celebrate_show_subtitle.setter
+    def ac_celebrate_show_subtitle(cls, value):
+        cls._set_option(OptionKeys.ac_celebrate_show_subtitle, value)
+
+    @my_property(ttl=DEFAULT_SHORT_TTL)
+    def ac_celebrate_enabled(cls):
+        return cls._get_option(OptionKeys.ac_celebrate_enabled)
+
+    @ac_celebrate_enabled.setter
+    def ac_celebrate_enabled(cls, value):
+        cls._set_option(OptionKeys.ac_celebrate_enabled, value)
+
 
     @my_property
     def smtp_config(cls):

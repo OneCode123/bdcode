@@ -26,6 +26,10 @@ class CreateEditWebsiteConfigSerializer(serializers.Serializer):
     website_footer = serializers.CharField(max_length=1024 * 1024)
     allow_register = serializers.BooleanField()
     submission_list_show_all = serializers.BooleanField()
+    ac_celebrate_text = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    ac_celebrate_subtitle = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    ac_celebrate_show_subtitle = serializers.BooleanField(required=False)
+    ac_celebrate_enabled = serializers.BooleanField(required=False)
 
 
 class JudgeServerSerializer(serializers.ModelSerializer):
