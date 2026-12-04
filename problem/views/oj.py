@@ -1,4 +1,10 @@
 import random
+import os
+import json
+from django.conf import settings
+from django.db import transaction
+from submission.models import Submission, JudgeStatus
+from account.models import UserProfile
 from django.db.models import Q, Count
 from utils.api import APIView
 from account.decorators import check_contest_permission
@@ -120,3 +126,66 @@ class ContestProblemAPI(APIView):
         else:
             data = ProblemSafeSerializer(contest_problems, many=True).data
         return self.success(data)
+
+
+class CoinBalanceAPI(APIView):
+    def get(self, request):
+        if not request.user.is_authenticated:
+            return self.success({"coin": 0})
+        return self.success({"coin": getattr(request.user.userprofile, "coin", 0) or 0})
+
+
+class RevealTestCaseAPI(APIView):
+    def post(self, request):
+        if not request.user.is_authenticated:
+            return self.error("请先登录")
+        sid = request.data.get("submission_id")
+        sub = Submission.objects.filter(id=sid).first()
+        if not sub:
+            return self.error("提交不存在")
+        if sub.user_id != request.user.id and not request.user.is_super_admin():
+            return self.error("无权查看该提交")
+        if sub.contest_id is not None:
+            return self.error("比赛中不能使用金币查看测试样例")
+        if sub.result == JudgeStatus.ACCEPTED:
+            return self.error("该提交已通过，无需查看")
+        if sub.result in (JudgeStatus.PENDING, JudgeStatus.JUDGING):
+            return self.error("判题中，请稍后再试")
+        profile = request.user.userprofile
+        if (getattr(profile, "coin", 0) or 0) < 10:
+            return self.error("金币不足（每次查看需要10金币）")
+        data = sub.info.get("data") if isinstance(sub.info, dict) else None
+        if not data:
+            return self.error("暂无测试点信息")
+        failing = next((c for c in data if c.get("result") != 0), None)
+        if not failing:
+            return self.error("未找到错误测试点")
+        idx = str(failing.get("test_case"))
+        tc_dir = os.path.join(settings.TEST_CASE_DIR, sub.problem.test_case_id)
+        try:
+            tcinfo = json.load(open(os.path.join(tc_dir, "info"), encoding="utf-8"))
+        except Exception:
+            return self.error("测试点数据不可用")
+        case = tcinfo.get("test_cases", {}).get(idx)
+        if not case:
+            return self.error("测试点数据不可用")
+
+        def _read(name):
+            if not name:
+                return None
+            try:
+                with open(os.path.join(tc_dir, name), "rb") as fp:
+                    raw = fp.read(4096)
+                return raw.decode("utf-8", "replace")
+            except Exception:
+                return None
+
+        inp = _read(case.get("input_name"))
+        exp = _read(case.get("output_name"))
+        with transaction.atomic():
+            p = UserProfile.objects.select_for_update().get(user_id=request.user.id)
+            if (getattr(p, "coin", 0) or 0) < 10:
+                return self.error("金币不足")
+            p.coin = p.coin - 10
+            p.save(update_fields=["coin"])
+        return self.success({"test_case": idx, "input": inp, "expected_output": exp, "coin": UserProfile.objects.get(user_id=request.user.id).coin})

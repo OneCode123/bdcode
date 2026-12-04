@@ -14,6 +14,9 @@ from options.options import SysOptions
 from problem.models import Problem, ProblemRuleType
 from problem.utils import parse_problem_template
 from submission.models import JudgeStatus, Submission
+from problem.models import ProblemRuleType
+from account.models import UserProfile
+from django.db import transaction
 from utils.cache import cache
 from utils.constants import CacheKey
 
@@ -193,6 +196,8 @@ class JudgeDispatcher(DispatcherBase):
                 self.update_contest_problem_status()
                 self.update_contest_rank()
         else:
+            if self.submission.result == JudgeStatus.ACCEPTED and self.contest_id is None and not self.last_result:
+                self._maybe_award_coin()
             if self.last_result:
                 self.update_problem_status_rejudge()
             else:
@@ -200,6 +205,22 @@ class JudgeDispatcher(DispatcherBase):
 
         # 至此判题结束，尝试处理任务队列中剩余的任务
         process_pending_task()
+
+
+    def _maybe_award_coin(self):
+        try:
+            problem_id = str(self.problem.id)
+            with transaction.atomic():
+                profile = UserProfile.objects.select_for_update().get(user_id=self.submission.user_id)
+                if self.problem.rule_type == ProblemRuleType.ACM:
+                    prev = profile.acm_problems_status.get("problems", {}).get(problem_id, {}).get("status")
+                else:
+                    prev = profile.oi_problems_status.get("problems", {}).get(problem_id, {}).get("status")
+                if prev != JudgeStatus.ACCEPTED:
+                    profile.coin = (profile.coin or 0) + 10
+                    profile.save(update_fields=["coin"])
+        except Exception:
+            pass
 
     def update_problem_status_rejudge(self):
         result = str(self.submission.result)

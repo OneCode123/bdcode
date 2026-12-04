@@ -200,3 +200,25 @@ class GenerateUserAPI(APIView):
             #    duplicate key value violates unique constraint "user_username_key"
             #    DETAIL:  Key (username)=(root11) already exists.
             return self.error(str(e).split("\n")[1])
+
+
+class AdminAdjustCoinAPI(APIView):
+    @super_admin_required
+    def post(self, request):
+        from django.db import transaction as _tx
+        user_id = request.data.get("user_id")
+        delta = request.data.get("delta")
+        set_value = request.data.get("coin")
+        try:
+            with _tx.atomic():
+                profile = UserProfile.objects.select_for_update().get(user_id=user_id)
+                if set_value is not None:
+                    profile.coin = int(set_value)
+                elif delta is not None:
+                    profile.coin = (profile.coin or 0) + int(delta)
+                else:
+                    return self.error("参数错误")
+                profile.save(update_fields=["coin"])
+        except UserProfile.DoesNotExist:
+            return self.error("用户不存在")
+        return self.success({"coin": profile.coin})
