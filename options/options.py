@@ -109,7 +109,7 @@ class OptionDefaultValue:
     website_base_url = "http://127.0.0.1"
     website_name = "Online Judge"
     website_name_shortcut = "oj"
-    website_footer = "Online Judge Footer"
+    website_footer = '<p style="text-align:center">Online Judge Footer</p>' '<p style="text-align:center">Powered by <a href="https://github.com/QingdaoU/OnlineJudge" target="_blank">OnlineJudge</a></p>'
     allow_register = True
     submission_list_show_all = True
     smtp_config = {}
