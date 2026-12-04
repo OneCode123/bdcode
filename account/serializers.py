@@ -50,14 +50,18 @@ class ImportUserSeralizer(serializers.Serializer):
 
 class UserAdminSerializer(serializers.ModelSerializer):
     real_name = serializers.SerializerMethodField()
+    coin = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = ["id", "username", "email", "admin_type", "problem_permission", "real_name",
-                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled"]
+                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled", "coin"]
 
     def get_real_name(self, obj):
         return obj.userprofile.real_name
+
+    def get_coin(self, obj):
+        return getattr(obj.userprofile, "coin", 0) or 0
 
 
 class UserSerializer(serializers.ModelSerializer):
