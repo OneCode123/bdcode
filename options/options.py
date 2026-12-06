@@ -107,6 +107,7 @@ class OptionKeys:
     ac_celebrate_subtitle = "ac_celebrate_subtitle"
     ac_celebrate_show_subtitle = "ac_celebrate_show_subtitle"
     ac_celebrate_enabled = "ac_celebrate_enabled"
+    ac_celebrate_style = "ac_celebrate_style"
 
 
 class OptionDefaultValue:
@@ -125,6 +126,7 @@ class OptionDefaultValue:
     ac_celebrate_subtitle = "ACCEPTED \u00b7 \u5168\u90e8\u6d4b\u8bd5\u70b9\u901a\u8fc7"
     ac_celebrate_show_subtitle = True
     ac_celebrate_enabled = True
+    ac_celebrate_style = "fireworks"
 
 
 class _SysOptionsMeta(type):
@@ -267,6 +269,14 @@ class _SysOptionsMeta(type):
     @ac_celebrate_enabled.setter
     def ac_celebrate_enabled(cls, value):
         cls._set_option(OptionKeys.ac_celebrate_enabled, value)
+
+    @my_property(ttl=DEFAULT_SHORT_TTL)
+    def ac_celebrate_style(cls):
+        return cls._get_option(OptionKeys.ac_celebrate_style)
+
+    @ac_celebrate_style.setter
+    def ac_celebrate_style(cls, value):
+        cls._set_option(OptionKeys.ac_celebrate_style, value)
 
 
     @my_property

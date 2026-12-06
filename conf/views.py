@@ -92,7 +92,7 @@ class WebsiteConfigAPI(APIView):
         ret = {key: getattr(SysOptions, key) for key in
                ["website_base_url", "website_name", "website_name_shortcut",
                 "website_footer", "allow_register", "submission_list_show_all",
-                "ac_celebrate_text", "ac_celebrate_subtitle", "ac_celebrate_show_subtitle", "ac_celebrate_enabled"]}
+                "ac_celebrate_text", "ac_celebrate_subtitle", "ac_celebrate_show_subtitle", "ac_celebrate_enabled", "ac_celebrate_style"]}
         return self.success(ret)
 
     @super_admin_required

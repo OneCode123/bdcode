@@ -30,6 +30,7 @@ class CreateEditWebsiteConfigSerializer(serializers.Serializer):
     ac_celebrate_subtitle = serializers.CharField(max_length=200, required=False, allow_blank=True)
     ac_celebrate_show_subtitle = serializers.BooleanField(required=False)
     ac_celebrate_enabled = serializers.BooleanField(required=False)
+    ac_celebrate_style = serializers.ChoiceField(choices=("fireworks", "cyber"), required=False)
 
 
 class JudgeServerSerializer(serializers.ModelSerializer):
