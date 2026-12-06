@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime, timezone
 import json
 import logging
 from urllib.parse import urljoin
@@ -19,6 +20,8 @@ from account.models import UserProfile
 from django.db import transaction
 from utils.cache import cache
 from utils.constants import CacheKey
+
+COIN_EPOCH = datetime(2026, 12, 4, tzinfo=timezone.utc)
 
 logger = logging.getLogger(__name__)
 
@@ -208,15 +211,20 @@ class JudgeDispatcher(DispatcherBase):
 
 
     def _maybe_award_coin(self):
+        # Award +10 coin on the FIRST accepted, non-contest submission of each
+        # problem created on THIS system (create_time >= COIN_EPOCH). Imported
+        # old-site history is ignored so migrated students can earn coins again.
         try:
-            problem_id = str(self.problem.id)
             with transaction.atomic():
                 profile = UserProfile.objects.select_for_update().get(user_id=self.submission.user_id)
-                if self.problem.rule_type == ProblemRuleType.ACM:
-                    prev = profile.acm_problems_status.get("problems", {}).get(problem_id, {}).get("status")
-                else:
-                    prev = profile.oi_problems_status.get("problems", {}).get(problem_id, {}).get("status")
-                if prev != JudgeStatus.ACCEPTED:
+                earlier_ac = Submission.objects.filter(
+                    user_id=self.submission.user_id,
+                    problem_id=self.problem.id,
+                    result=JudgeStatus.ACCEPTED,
+                    contest_id=None,
+                    create_time__gte=COIN_EPOCH,
+                ).exclude(id=self.submission.id).exists()
+                if not earlier_ac:
                     profile.coin = (profile.coin or 0) + 10
                     profile.save(update_fields=["coin"])
         except Exception:
