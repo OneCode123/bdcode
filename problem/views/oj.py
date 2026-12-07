@@ -189,3 +189,21 @@ class RevealTestCaseAPI(APIView):
             p.coin = p.coin - 10
             p.save(update_fields=["coin"])
         return self.success({"test_case": idx, "input": inp, "expected_output": exp, "coin": UserProfile.objects.get(user_id=request.user.id).coin})
+
+
+class ThemeChargeAPI(APIView):
+    def post(self, request):
+        if not request.user.is_authenticated:
+            return self.error("请先登录")
+        from django.core.cache import cache
+        key = "theme_charge:%s" % request.user.id
+        if cache.get(key):
+            return self.success({"coin": getattr(request.user.userprofile, "coin", 0) or 0, "charged": False})
+        with transaction.atomic():
+            p = UserProfile.objects.select_for_update().get(user_id=request.user.id)
+            if (getattr(p, "coin", 0) or 0) < 1:
+                return self.error("金币不足")
+            p.coin = p.coin - 1
+            p.save(update_fields=["coin"])
+        cache.set(key, 1, 600)
+        return self.success({"coin": UserProfile.objects.get(user_id=request.user.id).coin, "charged": True})
