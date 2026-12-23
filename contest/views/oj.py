@@ -48,7 +48,12 @@ class ContestAPI(APIView):
 
 class ContestListAPI(APIView):
     def get(self, request):
-        contests = Contest.objects.select_related("created_by").filter(visible=True)
+        # 超级管理员可以看到全部比赛（含已隐藏的），并额外拿到 visible 字段，
+        # 用于在前台「练习&比赛」列表上直接切换显隐。其他用户行为完全不变。
+        is_super_admin = request.user.is_authenticated and request.user.is_super_admin()
+        contests = Contest.objects.select_related("created_by")
+        if not is_super_admin:
+            contests = contests.filter(visible=True)
         keyword = request.GET.get("keyword")
         rule_type = request.GET.get("rule_type")
         status = request.GET.get("status")
@@ -64,7 +69,13 @@ class ContestListAPI(APIView):
                 contests = contests.filter(end_time__lt=cur)
             else:
                 contests = contests.filter(start_time__lte=cur, end_time__gte=cur)
-        return self.success(self.paginate_data(request, contests, ContestSerializer))
+        data = self.paginate_data(request, contests, ContestSerializer)
+        if is_super_admin:
+            ids = [item["id"] for item in data["results"]]
+            visible_map = dict(Contest.objects.filter(id__in=ids).values_list("id", "visible"))
+            for item in data["results"]:
+                item["visible"] = visible_map.get(item["id"], False)
+        return self.success(data)
 
 
 class ContestPasswordVerifyAPI(APIView):

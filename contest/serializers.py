@@ -28,6 +28,11 @@ class EditConetestSeriaizer(serializers.Serializer):
     allowed_ip_ranges = serializers.ListField(child=serializers.CharField(max_length=32))
 
 
+class ContestVisibleSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    visible = serializers.BooleanField()
+
+
 class ContestAdminSerializer(serializers.ModelSerializer):
     created_by = UsernameSerializer()
     status = serializers.CharField()
