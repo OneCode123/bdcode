@@ -6,7 +6,7 @@ from ipaddress import ip_network
 import dateutil.parser
 from django.http import FileResponse
 
-from account.decorators import check_contest_permission, ensure_created_by, super_admin_required
+from account.decorators import check_contest_permission, ensure_created_by
 from account.models import User
 from submission.models import Submission, JudgeStatus
 from utils.api import APIView, validate_serializer
@@ -16,7 +16,6 @@ from utils.shortcuts import rand_str
 from utils.tasks import delete_files
 from ..models import Contest, ContestAnnouncement, ACMContestRank
 from ..serializers import (ContestAnnouncementSerializer, ContestAdminSerializer,
-                           ContestVisibleSerializer,
                            CreateConetestSeriaizer, CreateContestAnnouncementSerializer,
                            EditConetestSeriaizer, EditContestAnnouncementSerializer,
                            ACMContesHelperSerializer, )
@@ -87,22 +86,6 @@ class ContestAPI(APIView):
         if keyword:
             contests = contests.filter(title__contains=keyword)
         return self.success(self.paginate_data(request, contests, ContestAdminSerializer))
-
-
-class ContestVisibleAPI(APIView):
-    """仅超级管理员：切换单个比赛在前台「练习&比赛」的显隐，只改 visible 一个字段"""
-
-    @validate_serializer(ContestVisibleSerializer)
-    @super_admin_required
-    def post(self, request):
-        data = request.data
-        try:
-            contest = Contest.objects.get(id=data["id"])
-        except Contest.DoesNotExist:
-            return self.error("Contest does not exist")
-        contest.visible = data["visible"]
-        contest.save()
-        return self.success({"id": contest.id, "visible": contest.visible})
 
 
 class ContestAnnouncementAPI(APIView):
