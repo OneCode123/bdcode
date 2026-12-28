@@ -35,7 +35,9 @@ class AnnouncementAPI(APIView):
             offset = max(int(request.GET.get("offset", "0")), 0)
         except ValueError:
             offset = 0
-        return self.success({
+        resp = self.success({
             "results": AnnouncementSerializer(ordered[offset:offset + limit], many=True).data,
             "total": len(ordered),
         })
+        resp["Cache-Control"] = "no-store"
+        return resp
