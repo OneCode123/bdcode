@@ -75,8 +75,8 @@ class ProblemListAPI(APIView):
             visible=data.get("visible", True),
             created_by=request.user,
         )
-        added = self._append_problems(pl, data.get("problem_ids") or [])
-        return self.success({"id": pl.id, "added": added})
+        added, not_found = self._append_problems(pl, data.get("problem_ids") or [])
+        return self.success({"id": pl.id, "added": added, "not_found": not_found})
 
     @validate_serializer(EditProblemListSerializer)
     @problem_list_permission_required
@@ -103,19 +103,24 @@ class ProblemListAPI(APIView):
 
     @staticmethod
     def _append_problems(pl, problem_ids):
-        """只加题库中可见的公开题；已存在的跳过；返回实际新增数"""
+        """只加题库中可见的公开题；输入同时兼容内部ID与展示ID(_id)；
+        返回 (新增数, 未找到的输入ID列表)"""
         existing = set(pl.items.values_list("problem_id", flat=True))
-        valid_ids = list(Problem.objects.filter(
-            id__in=problem_ids, visible=True, contest_id__isnull=True).values_list("id", flat=True))
+        qs = Problem.objects.filter(visible=True, contest_id__isnull=True)
+        matched = set(qs.filter(id__in=problem_ids).values_list("id", flat=True))
+        matched.update(qs.filter(_id__in=[str(x) for x in problem_ids]).values_list("id", flat=True))
         max_order = max([it.order for it in pl.items.all()], default=0)
         added = 0
-        for pid in valid_ids:
+        for pid in sorted(matched):
             if pid in existing:
                 continue
             max_order += 1
             ProblemListItem.objects.create(problem_list=pl, problem_id=pid, order=max_order)
             added += 1
-        return added
+        found_raw = {str(pid) for pid in matched} | \
+                    {str(x) for x in qs.filter(id__in=matched).values_list("_id", flat=True)}
+        not_found = [x for x in problem_ids if str(x) not in found_raw]
+        return added, not_found
 
 
 class ProblemListItemsAPI(APIView):
@@ -127,8 +132,8 @@ class ProblemListItemsAPI(APIView):
         if not pl:
             return self.error("Problem list does not exist")
         ensure_created_by(pl, request.user)
-        added = ProblemListAPI._append_problems(pl, data["problem_ids"])
-        return self.success({"added": added})
+        added, not_found = ProblemListAPI._append_problems(pl, data["problem_ids"])
+        return self.success({"added": added, "not_found": not_found})
 
     @validate_serializer(ReorderProblemListItemsSerializer)
     @problem_list_permission_required
