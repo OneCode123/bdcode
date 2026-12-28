@@ -144,7 +144,7 @@ class ProblemListDetailAPI(APIView):
             "like_count": len(liked_by),
             "liked_by_me": request.user.id in liked_by,
             "problem_count": len(problems),
-            "my_ac_count": sum(1 for pid in pids if pid in ac_ids),
+            "my_ac_count": sum(1 for pid in pids if pid in done_ids),
             "problems": problems,
             "cleared": cleared,
             "awarded": bool(award),
