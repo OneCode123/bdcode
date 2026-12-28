@@ -5,7 +5,8 @@ from utils.api import APIView, validate_serializer
 
 from ..models import ProblemList, ProblemListItem
 from ..serializers import (AddProblemListItemsSerializer, CreateProblemListSerializer,
-                           EditProblemListSerializer, ReorderProblemListItemsSerializer)
+                           EditProblemListSerializer, OrderProblemListsSerializer,
+                           ReorderProblemListItemsSerializer)
 
 
 def _can_mgmt_all(user):
@@ -121,6 +122,27 @@ class ProblemListAPI(APIView):
                     {str(x) for x in qs.filter(id__in=matched).values_list("_id", flat=True)}
         not_found = [x for x in problem_ids if str(x) not in found_raw]
         return added, not_found
+
+
+class ProblemListOrderAPI(APIView):
+    @validate_serializer(OrderProblemListsSerializer)
+    @problem_list_permission_required
+    def put(self, request):
+        """题单整体排序：ids 按期望展示顺序传入；Own 档只能排自己的单"""
+        ids = request.data["ids"]
+        lists = {pl.id: pl for pl in ProblemList.objects.filter(id__in=ids)}
+        n = len(ids)
+        updated = 0
+        for idx, lid in enumerate(ids):
+            pl = lists.get(lid)
+            if not pl:
+                continue
+            if not _can_mgmt_all(request.user) and pl.created_by_id != request.user.id:
+                continue
+            pl.sort_order = n - idx
+            pl.save(update_fields=["sort_order"])
+            updated += 1
+        return self.success({"updated": updated})
 
 
 class ProblemListItemsAPI(APIView):

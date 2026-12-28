@@ -26,3 +26,8 @@ class ReorderProblemListItemsSerializer(serializers.Serializer):
     list_id = serializers.IntegerField()
     # [{problem_id: int, order: int}, ...]
     items = serializers.ListField(child=serializers.DictField(), allow_empty=False)
+
+
+class OrderProblemListsSerializer(serializers.Serializer):
+    # 题单 id 按期望展示顺序排列，越靠前 sort_order 越大
+    ids = serializers.ListField(child=serializers.IntegerField(), allow_empty=False)
