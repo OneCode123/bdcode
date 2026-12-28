@@ -23,9 +23,33 @@ def sort_announcements(queryset):
     return sorted(items, key=lambda a: (0, idx[a.id]) if a.id in idx else (1, pos[a.id]))
 
 
+def assign_colors(items):
+    """给每条公告永久绑定一个不重复的色号（存 options），新增公告自动取最小空闲号"""
+    try:
+        row = SysOptions.objects.filter(key="announcement_colors").first()
+        color_map = row.value if row and isinstance(row.value, dict) else {}
+    except Exception:
+        color_map = {}
+    changed = False
+    used = set(color_map.values())
+    for a in items:
+        key = str(a.id)
+        if key not in color_map:
+            idx = 0
+            while idx in used:
+                idx += 1
+            color_map[key] = idx
+            used.add(idx)
+            changed = True
+    if changed:
+        SysOptions.objects.update_or_create(key="announcement_colors", defaults={"value": color_map})
+    return color_map
+
+
 class AnnouncementAPI(APIView):
     def get(self, request):
         ordered = sort_announcements(Announcement.objects.filter(visible=True))
+        color_map = assign_colors(ordered)
         try:
             limit = int(request.GET.get("limit", "10"))
         except ValueError:
@@ -35,9 +59,9 @@ class AnnouncementAPI(APIView):
             offset = max(int(request.GET.get("offset", "0")), 0)
         except ValueError:
             offset = 0
-        resp = self.success({
-            "results": AnnouncementSerializer(ordered[offset:offset + limit], many=True).data,
-            "total": len(ordered),
-        })
+        results = [dict(r) for r in AnnouncementSerializer(ordered[offset:offset + limit], many=True).data]
+        for r in results:
+            r["color"] = color_map.get(str(r["id"]), 0)
+        resp = self.success({"results": results, "total": len(ordered)})
         resp["Cache-Control"] = "no-store"
         return resp
