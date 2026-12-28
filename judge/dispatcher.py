@@ -213,7 +213,7 @@ class JudgeDispatcher(DispatcherBase):
 
 
     def _maybe_award_coin(self):
-        # Award +10 coin on the FIRST accepted, non-contest submission of each
+        # Award +5 coin on the FIRST accepted, non-contest submission of each
         # problem created on THIS system (create_time >= COIN_EPOCH). Imported
         # old-site history is ignored so migrated students can earn coins again.
         try:
@@ -227,7 +227,7 @@ class JudgeDispatcher(DispatcherBase):
                     create_time__gte=COIN_EPOCH,
                 ).exclude(id=self.submission.id).exists()
                 if not earlier_ac:
-                    profile.coin = (profile.coin or 0) + 10
+                    profile.coin = (profile.coin or 0) + 5
                     profile.save(update_fields=["coin"])
         except Exception:
             pass
