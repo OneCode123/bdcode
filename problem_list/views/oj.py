@@ -32,6 +32,29 @@ def get_user_problem_status(profile, problem_id, rule_type):
     return (info or {}).get("status"), (info or {}).get("score")
 
 
+def build_stamps(pl_ids, user_id):
+    """每个题单的邮票格数据：[{problem_id,_id,done,ac_time}]，按题单内顺序，按用户记账"""
+    from ..models import ProblemListItem
+    items = ProblemListItem.objects.filter(
+        problem_list_id__in=pl_ids, problem__visible=True, problem__contest_id__isnull=True
+    ).select_related("problem").order_by("problem_list_id", "order", "id")
+    done_map = {}
+    for d in ProblemListDone.objects.filter(
+            problem_list_id__in=pl_ids, user_id=user_id).values(
+            "problem_list_id", "problem_id", "create_time"):
+        done_map[(d["problem_list_id"], d["problem_id"])] = d["create_time"]
+    stamps = {}
+    for it in items:
+        dt = done_map.get((it.problem_list_id, it.problem_id))
+        stamps.setdefault(it.problem_list_id, []).append({
+            "problem_id": it.problem_id,
+            "_id": it.problem._id,
+            "done": dt is not None,
+            "ac_time": dt.isoformat() if dt else None,
+        })
+    return stamps
+
+
 class ProblemListsAPI(APIView):
     @login_required
     def get(self, request):
@@ -54,28 +77,13 @@ class ProblemListsAPI(APIView):
 
         lists = list(qs)
         list_ids = [pl.id for pl in lists]
-        # 一次取出全部引用，避免 N+1
-        from ..models import ProblemListItem
-        rows = ProblemListItem.objects.filter(
-            problem_list_id__in=list_ids,
-            problem__visible=True,
-            problem__contest_id__isnull=True,
-        ).values("problem_list_id", "problem_id")
 
         # 题单进度独立记账：只认进单后的 AC（problem_list_done），不受题库历史提交影响
-        done_pairs = set(
-            (d["problem_list_id"], d["problem_id"]) for d in
-            ProblemListDone.objects.filter(
-                problem_list_id__in=list_ids, user=request.user
-            ).values("problem_list_id", "problem_id")
-        )
+        stamp_map = build_stamps(list_ids, request.user.id)
 
         per = {}
-        for row in rows:
-            d = per.setdefault(row["problem_list_id"], [0, 0])
-            d[0] += 1
-            if (row["problem_list_id"], row["problem_id"]) in done_pairs:
-                d[1] += 1
+        for lid, sl in stamp_map.items():
+            per[lid] = [len(sl), sum(1 for s in sl if s["done"])]
 
         items = []
         for pl in lists:
@@ -91,6 +99,7 @@ class ProblemListsAPI(APIView):
                 "liked_by_me": request.user.id in liked_by,
                 "problem_count": total,
                 "my_ac_count": done,
+                "stamps": stamp_map.get(pl.id, []),
             })
         total = len(items)
         return self.success({"total": total, "items": items[offset:offset + limit]})
@@ -113,6 +122,7 @@ class ProblemListDetailAPI(APIView):
         # 题单进度独立记账：只认进单后的 AC
         done_ids = set(ProblemListDone.objects.filter(
             problem_list=pl, user=request.user).values_list("problem_id", flat=True))
+        my_stamps = build_stamps([pl.id], request.user.id).get(pl.id, [])
 
         problems = []
         pids = []
@@ -149,6 +159,7 @@ class ProblemListDetailAPI(APIView):
             "cleared": cleared,
             "awarded": bool(award),
             "just_awarded": just_awarded,
+            "stamps": my_stamps,
         })
 
 
