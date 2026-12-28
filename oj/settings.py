@@ -46,6 +46,7 @@ LOCAL_APPS = [
     'announcement',
     'conf',
     'problem',
+    'problem_list',
     'contest',
     'utils',
     'submission',

@@ -6,7 +6,7 @@ from problem.models import Problem
 from contest.models import Contest, ContestType, ContestStatus, ContestRuleType
 from utils.api import JSONResponse, APIError
 from utils.constants import CONTEST_PASSWORD_SESSION_KEY
-from .models import ProblemPermission
+from .models import ProblemPermission, ProblemListPermission
 
 
 class BasePermissionDecorator(object):
@@ -55,6 +55,18 @@ class problem_permission_required(admin_role_required):
         if not super(problem_permission_required, self).check_permission():
             return False
         if self.request.user.problem_permission == ProblemPermission.NONE:
+            return False
+        return True
+
+
+class problem_list_permission_required(admin_role_required):
+    def check_permission(self):
+        if not super(problem_list_permission_required, self).check_permission():
+            return False
+        user = self.request.user
+        if user.is_super_admin():
+            return True
+        if user.problem_list_permission == ProblemListPermission.NONE:
             return False
         return True
 
@@ -142,8 +154,12 @@ def ensure_created_by(obj, user):
         raise e
     if user.is_super_admin():
         return
+    from problem_list.models import ProblemList
     if isinstance(obj, Problem):
         if not user.can_mgmt_all_problem() and obj.created_by != user:
+            raise e
+    elif isinstance(obj, ProblemList):
+        if not user.can_mgmt_all_problem_list() and obj.created_by != user:
             raise e
     elif obj.created_by != user:
         raise e

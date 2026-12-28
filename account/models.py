@@ -16,6 +16,12 @@ class ProblemPermission(object):
     ALL = "All"
 
 
+class ProblemListPermission(object):
+    NONE = "None"
+    OWN = "Own"
+    ALL = "All"
+
+
 class UserManager(models.Manager):
     use_in_migrations = True
 
@@ -30,6 +36,7 @@ class User(AbstractBaseUser):
     # One of UserType
     admin_type = models.TextField(default=AdminType.REGULAR_USER)
     problem_permission = models.TextField(default=ProblemPermission.NONE)
+    problem_list_permission = models.TextField(default=ProblemListPermission.NONE)
     reset_password_token = models.TextField(null=True)
     reset_password_token_expire_time = models.DateTimeField(null=True)
     # SSO auth token
@@ -58,6 +65,9 @@ class User(AbstractBaseUser):
 
     def can_mgmt_all_problem(self):
         return self.problem_permission == ProblemPermission.ALL
+
+    def can_mgmt_all_problem_list(self):
+        return self.problem_list_permission == ProblemListPermission.ALL
 
     def is_contest_admin(self, contest):
         return self.is_authenticated and (contest.created_by == self or self.admin_type == AdminType.SUPER_ADMIN)

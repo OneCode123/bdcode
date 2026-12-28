@@ -2,7 +2,7 @@ from django import forms
 
 from utils.api import serializers, UsernameSerializer
 
-from .models import AdminType, ProblemPermission, User, UserProfile
+from .models import AdminType, ProblemListPermission, ProblemPermission, User, UserProfile
 
 
 class UserLoginSerializer(serializers.Serializer):
@@ -54,8 +54,8 @@ class UserAdminSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "admin_type", "problem_permission", "real_name",
-                  "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled", "coin"]
+        fields = ["id", "username", "email", "admin_type", "problem_permission", "problem_list_permission",
+                  "real_name", "create_time", "last_login", "two_factor_auth", "open_api", "is_disabled", "coin"]
 
     def get_real_name(self, obj):
         return obj.userprofile.real_name
@@ -96,6 +96,9 @@ class EditUserSerializer(serializers.Serializer):
     admin_type = serializers.ChoiceField(choices=(AdminType.REGULAR_USER, AdminType.ADMIN, AdminType.SUPER_ADMIN))
     problem_permission = serializers.ChoiceField(choices=(ProblemPermission.NONE, ProblemPermission.OWN,
                                                           ProblemPermission.ALL))
+    problem_list_permission = serializers.ChoiceField(
+        choices=(ProblemListPermission.NONE, ProblemListPermission.OWN, ProblemListPermission.ALL),
+        required=False, default=ProblemListPermission.NONE)
     open_api = serializers.BooleanField()
     two_factor_auth = serializers.BooleanField()
     is_disabled = serializers.BooleanField()

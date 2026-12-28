@@ -12,7 +12,7 @@ from utils.api import APIView, validate_serializer
 from utils.shortcuts import rand_str
 
 from ..decorators import super_admin_required
-from ..models import AdminType, ProblemPermission, User, UserProfile
+from ..models import AdminType, ProblemListPermission, ProblemPermission, User, UserProfile
 from ..serializers import EditUserSerializer, UserAdminSerializer, GenerateUserSerializer
 from ..serializers import ImportUserSeralizer
 
@@ -67,10 +67,14 @@ class UserAdminAPI(APIView):
 
         if data["admin_type"] == AdminType.ADMIN:
             user.problem_permission = data["problem_permission"]
+            user.problem_list_permission = data.get("problem_list_permission",
+                                                    ProblemListPermission.NONE)
         elif data["admin_type"] == AdminType.SUPER_ADMIN:
             user.problem_permission = ProblemPermission.ALL
+            user.problem_list_permission = ProblemListPermission.ALL
         else:
             user.problem_permission = ProblemPermission.NONE
+            user.problem_list_permission = ProblemListPermission.NONE
 
         if data["password"]:
             user.set_password(data["password"])

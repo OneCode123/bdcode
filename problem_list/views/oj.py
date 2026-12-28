@@ -1,0 +1,168 @@
+from datetime import timedelta
+
+from account.decorators import login_required
+from django.utils import timezone
+from submission.models import JudgeStatus
+from utils.api import APIView
+
+from ..models import ProblemList, ProblemListAward
+
+
+def get_user_ac_problem_ids(profile):
+    """汇总用户在 ACM 与 OI 状态表里所有已 AC 的题目 id 集合"""
+    ac_ids = set()
+    for status_map in (profile.acm_problems_status.get("problems", {}),
+                       profile.oi_problems_status.get("problems", {})):
+        for pid, info in status_map.items():
+            try:
+                if info.get("status") == JudgeStatus.ACCEPTED:
+                    ac_ids.add(int(pid))
+            except (ValueError, AttributeError):
+                continue
+    return ac_ids
+
+
+def get_user_problem_status(profile, problem_id, rule_type):
+    """单题在用户视角的状态（ACM 看 acm 表，OI 看 oi 表），返回 (status, score)"""
+    key = str(problem_id)
+    if rule_type == "ACM":
+        info = profile.acm_problems_status.get("problems", {}).get(key)
+        return (info or {}).get("status"), None
+    info = profile.oi_problems_status.get("problems", {}).get(key)
+    return (info or {}).get("status"), (info or {}).get("score")
+
+
+class ProblemListsAPI(APIView):
+    @login_required
+    def get(self, request):
+        """题单广场：仅 visible=True 且现存题目数>0 的单"""
+        qs = ProblemList.objects.select_related("created_by").filter(visible=True)
+        keyword = request.GET.get("keyword")
+        if keyword:
+            qs = qs.filter(title__icontains=keyword)
+        qs = qs.order_by("-sort_order", "id")
+
+        try:
+            limit = int(request.GET.get("limit", "50"))
+        except ValueError:
+            limit = 50
+        limit = min(max(limit, 1), 100)
+        try:
+            offset = max(int(request.GET.get("offset", "0")), 0)
+        except ValueError:
+            offset = 0
+
+        lists = list(qs)
+        list_ids = [pl.id for pl in lists]
+        # 一次取出全部引用，避免 N+1
+        from ..models import ProblemListItem
+        rows = ProblemListItem.objects.filter(
+            problem_list_id__in=list_ids,
+            problem__visible=True,
+            problem__contest_id__isnull=True,
+        ).values("problem_list_id", "problem_id")
+
+        profile = request.user.userprofile
+        ac_ids = get_user_ac_problem_ids(profile)
+
+        per = {}
+        for row in rows:
+            d = per.setdefault(row["problem_list_id"], [0, 0])
+            d[0] += 1
+            if row["problem_id"] in ac_ids:
+                d[1] += 1
+
+        items = []
+        for pl in lists:
+            total, done = per.get(pl.id, (0, 0))
+            if total == 0:
+                continue
+            liked_by = pl.liked_by or []
+            items.append({
+                "id": pl.id,
+                "title": pl.title,
+                "author": pl.created_by.username,
+                "like_count": len(liked_by),
+                "liked_by_me": request.user.id in liked_by,
+                "problem_count": total,
+                "my_ac_count": done,
+            })
+        total = len(items)
+        return self.success({"total": total, "items": items[offset:offset + limit]})
+
+
+class ProblemListDetailAPI(APIView):
+    @login_required
+    def get(self, request):
+        list_id = request.GET.get("id")
+        if not list_id:
+            return self.error("Parameter error, id is required")
+        try:
+            pl = ProblemList.objects.select_related("created_by").get(id=list_id, visible=True)
+        except (ProblemList.DoesNotExist, ValueError):
+            return self.error("Problem list does not exist")
+
+        items = pl.items.select_related("problem").filter(
+            problem__visible=True, problem__contest_id__isnull=True).order_by("order", "id")
+        profile = request.user.userprofile
+        ac_ids = get_user_ac_problem_ids(profile)
+
+        problems = []
+        pids = []
+        for item in items:
+            p = item.problem
+            status, score = get_user_problem_status(profile, p.id, p.rule_type)
+            pids.append(p.id)
+            problems.append({
+                "problem_id": p.id,
+                "_id": p._id,
+                "title": p.title,
+                "difficulty": p.difficulty or None,
+                "tags": [t.name for t in p.tags.all()],
+                "order": item.order,
+                "my_status": status,
+                "my_score": score,
+                "is_ac": p.id in ac_ids,
+            })
+
+        cleared = bool(pids) and all(pid in ac_ids for pid in pids)
+        award = ProblemListAward.objects.filter(problem_list=pl, user=request.user).first()
+        just_awarded = bool(award and award.award_time > timezone.now() - timedelta(minutes=5))
+        liked_by = pl.liked_by or []
+        return self.success({
+            "id": pl.id,
+            "title": pl.title,
+            "description": pl.description,
+            "author": pl.created_by.username,
+            "like_count": len(liked_by),
+            "liked_by_me": request.user.id in liked_by,
+            "problem_count": len(problems),
+            "my_ac_count": sum(1 for pid in pids if pid in ac_ids),
+            "problems": problems,
+            "cleared": cleared,
+            "awarded": bool(award),
+            "just_awarded": just_awarded,
+        })
+
+
+class ProblemListLikeAPI(APIView):
+    @login_required
+    def post(self, request):
+        list_id = request.data.get("id")
+        if not list_id:
+            return self.error("Parameter error, id is required")
+        try:
+            pl = ProblemList.objects.get(id=list_id, visible=True)
+        except (ProblemList.DoesNotExist, ValueError):
+            return self.error("Problem list does not exist")
+        uid = request.user.id
+        liked_by = list(pl.liked_by or [])
+        if uid in liked_by:
+            liked_by.remove(uid)
+            liked = False
+        else:
+            liked_by.append(uid)
+            liked = True
+        pl.liked_by = liked_by
+        pl.save(update_fields=["liked_by"])
+        return self.success({"liked": liked, "like_count": len(liked_by)})

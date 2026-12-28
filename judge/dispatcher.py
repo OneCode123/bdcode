@@ -205,6 +205,8 @@ class JudgeDispatcher(DispatcherBase):
                 self.update_problem_status_rejudge()
             else:
                 self.update_problem_status()
+            if self.submission.result == JudgeStatus.ACCEPTED and self.contest_id is None:
+                self._check_problem_list_clear()
 
         # 至此判题结束，尝试处理任务队列中剩余的任务
         process_pending_task()
@@ -229,6 +231,38 @@ class JudgeDispatcher(DispatcherBase):
                     profile.save(update_fields=["coin"])
         except Exception:
             pass
+
+    def _check_problem_list_clear(self):
+        # 整单通关一次性 +50 金币，ProblemListAward 唯一约束保证幂等
+        try:
+            from problem_list.models import ProblemList, ProblemListAward
+            ac_ids = set()
+            profile = UserProfile.objects.get(user_id=self.submission.user_id)
+            for status_map in (profile.acm_problems_status.get("problems", {}),
+                               profile.oi_problems_status.get("problems", {})):
+                for pid, info in status_map.items():
+                    try:
+                        if info.get("status") == JudgeStatus.ACCEPTED:
+                            ac_ids.add(int(pid))
+                    except (ValueError, AttributeError):
+                        continue
+            if not ac_ids:
+                return
+            for pl in ProblemList.objects.filter(visible=True).prefetch_related("items"):
+                pids = set(pl.items.filter(problem__visible=True,
+                                           problem__contest_id__isnull=True)
+                           .values_list("problem_id", flat=True))
+                if not pids or not pids <= ac_ids:
+                    continue
+                with transaction.atomic():
+                    _, created = ProblemListAward.objects.get_or_create(
+                        problem_list=pl, user_id=self.submission.user_id)
+                    if created:
+                        p = UserProfile.objects.select_for_update().get(user_id=self.submission.user_id)
+                        p.coin = (p.coin or 0) + 50
+                        p.save(update_fields=["coin"])
+        except Exception:
+            logger.exception("problem list clear award failed")
 
     def update_problem_status_rejudge(self):
         result = str(self.submission.result)
