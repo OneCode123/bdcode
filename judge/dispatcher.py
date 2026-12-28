@@ -233,32 +233,35 @@ class JudgeDispatcher(DispatcherBase):
             pass
 
     def _check_problem_list_clear(self):
-        # 整单通关一次性 +50 金币，ProblemListAward 唯一约束保证幂等
+        # 题单进度独立记账：本次 AC 只写入"当前包含该题"的题单完成记录，
+        # 题库历史 AC（进单之前发生）不会计入；整单通关 +50 金币，Award 表幂等
         try:
-            from problem_list.models import ProblemList, ProblemListAward
-            ac_ids = set()
-            profile = UserProfile.objects.get(user_id=self.submission.user_id)
-            for status_map in (profile.acm_problems_status.get("problems", {}),
-                               profile.oi_problems_status.get("problems", {})):
-                for pid, info in status_map.items():
-                    try:
-                        if info.get("status") == JudgeStatus.ACCEPTED:
-                            ac_ids.add(int(pid))
-                    except (ValueError, AttributeError):
-                        continue
-            if not ac_ids:
+            from problem_list.models import ProblemList, ProblemListAward, ProblemListDone
+            pid = self.problem.id
+            uid = self.submission.user_id
+            # 该题当前在哪些可见题单里（说明题目是先加入题单、后才判的这次 AC）
+            list_ids = list(ProblemList.objects.filter(
+                visible=True, items__problem_id=pid).values_list("id", flat=True))
+            if not list_ids:
                 return
-            for pl in ProblemList.objects.filter(visible=True).prefetch_related("items"):
+            for lid in list_ids:
+                ProblemListDone.objects.get_or_create(
+                    problem_list_id=lid, problem_id=pid, user_id=uid)
+            for pl in ProblemList.objects.filter(id__in=list_ids).prefetch_related("items"):
                 pids = set(pl.items.filter(problem__visible=True,
                                            problem__contest_id__isnull=True)
                            .values_list("problem_id", flat=True))
-                if not pids or not pids <= ac_ids:
+                if not pids:
+                    continue
+                done_ids = set(ProblemListDone.objects.filter(
+                    problem_list=pl, user_id=uid).values_list("problem_id", flat=True))
+                if not pids <= done_ids:
                     continue
                 with transaction.atomic():
                     _, created = ProblemListAward.objects.get_or_create(
-                        problem_list=pl, user_id=self.submission.user_id)
+                        problem_list=pl, user_id=uid)
                     if created:
-                        p = UserProfile.objects.select_for_update().get(user_id=self.submission.user_id)
+                        p = UserProfile.objects.select_for_update().get(user_id=uid)
                         p.coin = (p.coin or 0) + 50
                         p.save(update_fields=["coin"])
         except Exception:

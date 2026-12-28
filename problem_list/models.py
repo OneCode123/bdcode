@@ -32,6 +32,19 @@ class ProblemListItem(models.Model):
         ordering = ["order", "id"]
 
 
+class ProblemListDone(models.Model):
+    """题单内独立记账：只有题目进入题单之后的 AC 才写这里，
+    题库历史提交/其他入口的提前通过不影响题单进度"""
+    problem_list = models.ForeignKey(ProblemList, on_delete=models.CASCADE)
+    problem = models.ForeignKey(Problem, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    create_time = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "problem_list_done"
+        unique_together = ("problem_list", "problem", "user")
+
+
 class ProblemListAward(models.Model):
     """整单通关奖励幂等表，每人每单只发一次"""
     problem_list = models.ForeignKey(ProblemList, on_delete=models.CASCADE)

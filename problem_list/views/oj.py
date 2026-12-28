@@ -5,7 +5,7 @@ from django.utils import timezone
 from submission.models import JudgeStatus
 from utils.api import APIView
 
-from ..models import ProblemList, ProblemListAward
+from ..models import ProblemList, ProblemListAward, ProblemListDone
 
 
 def get_user_ac_problem_ids(profile):
@@ -62,14 +62,19 @@ class ProblemListsAPI(APIView):
             problem__contest_id__isnull=True,
         ).values("problem_list_id", "problem_id")
 
-        profile = request.user.userprofile
-        ac_ids = get_user_ac_problem_ids(profile)
+        # 题单进度独立记账：只认进单后的 AC（problem_list_done），不受题库历史提交影响
+        done_pairs = set(
+            (d["problem_list_id"], d["problem_id"]) for d in
+            ProblemListDone.objects.filter(
+                problem_list_id__in=list_ids, user=request.user
+            ).values("problem_list_id", "problem_id")
+        )
 
         per = {}
         for row in rows:
             d = per.setdefault(row["problem_list_id"], [0, 0])
             d[0] += 1
-            if row["problem_id"] in ac_ids:
+            if (row["problem_list_id"], row["problem_id"]) in done_pairs:
                 d[1] += 1
 
         items = []
@@ -105,7 +110,9 @@ class ProblemListDetailAPI(APIView):
         items = pl.items.select_related("problem").filter(
             problem__visible=True, problem__contest_id__isnull=True).order_by("order", "id")
         profile = request.user.userprofile
-        ac_ids = get_user_ac_problem_ids(profile)
+        # 题单进度独立记账：只认进单后的 AC
+        done_ids = set(ProblemListDone.objects.filter(
+            problem_list=pl, user=request.user).values_list("problem_id", flat=True))
 
         problems = []
         pids = []
@@ -122,10 +129,10 @@ class ProblemListDetailAPI(APIView):
                 "order": item.order,
                 "my_status": status,
                 "my_score": score,
-                "is_ac": p.id in ac_ids,
+                "is_ac": p.id in done_ids,
             })
 
-        cleared = bool(pids) and all(pid in ac_ids for pid in pids)
+        cleared = bool(pids) and all(pid in done_ids for pid in pids)
         award = ProblemListAward.objects.filter(problem_list=pl, user=request.user).first()
         just_awarded = bool(award and award.award_time > timezone.now() - timedelta(minutes=5))
         liked_by = pl.liked_by or []
