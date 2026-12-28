@@ -1,9 +1,21 @@
 from account.decorators import super_admin_required
+from options.models import SysOptions
 from utils.api import APIView, validate_serializer
 
 from announcement.models import Announcement
 from announcement.serializers import (AnnouncementSerializer, CreateAnnouncementSerializer,
                                       EditAnnouncementSerializer)
+
+
+class AnnouncementOrderAPI(APIView):
+    @super_admin_required
+    def put(self, request):
+        """首页公告便签排序：ids 为期望展示顺序的公告 id 列表"""
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or not all(isinstance(x, int) for x in ids):
+            return self.error("Parameter error, ids is required")
+        SysOptions.objects.update_or_create(key="announcement_order", defaults={"value": ids})
+        return self.success()
 
 
 class AnnouncementAdminAPI(APIView):
