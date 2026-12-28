@@ -233,15 +233,14 @@ class JudgeDispatcher(DispatcherBase):
             pass
 
     def _check_problem_list_clear(self):
-        # 题单进度独立记账：本次 AC 只写入"当前包含该题"的题单完成记录，
-        # 题库历史 AC（进单之前发生）不会计入；整单通关 +50 金币，Award 表幂等
+        # 题单进度只认"题单内提交"（ProblemListSubmission 来源记录），
+        # 题库页面的 AC 完全不影响题单；整单通关 +50 金币，Award 表幂等
         try:
-            from problem_list.models import ProblemList, ProblemListAward, ProblemListDone
+            from problem_list.models import ProblemList, ProblemListAward, ProblemListDone, ProblemListSubmission
             pid = self.problem.id
             uid = self.submission.user_id
-            # 该题当前在哪些可见题单里（说明题目是先加入题单、后才判的这次 AC）
-            list_ids = list(ProblemList.objects.filter(
-                visible=True, items__problem_id=pid).values_list("id", flat=True))
+            list_ids = list(ProblemListSubmission.objects.filter(
+                submission_id=self.submission.id).values_list("problem_list_id", flat=True))
             if not list_ids:
                 return
             for lid in list_ids:

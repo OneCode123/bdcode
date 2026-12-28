@@ -78,6 +78,17 @@ class SubmissionAPI(APIView):
                                                problem_id=problem.id,
                                                ip=request.session["ip"],
                                                contest_id=data.get("contest_id"))
+        pl_id = data.get("problem_list_id")
+        if pl_id and not data.get("contest_id"):
+            try:
+                from problem_list.models import ProblemList, ProblemListSubmission
+                pl = ProblemList.objects.get(id=pl_id, visible=True)
+                if pl.items.filter(problem=problem).exists():
+                    ProblemListSubmission.objects.create(
+                        problem_list=pl, submission_id=submission.id,
+                        problem=problem, user=request.user)
+            except Exception:
+                pass
         # use this for debug
         # JudgeDispatcher(submission.id, problem.id).judge()
         judge_task.send(submission.id, problem.id)
@@ -137,6 +148,13 @@ class SubmissionListAPI(APIView):
         myself = request.GET.get("myself")
         result = request.GET.get("result")
         username = request.GET.get("username")
+        problem_list_id = request.GET.get("problem_list_id")
+        if problem_list_id:
+            # 题单内查看提交信息：只看该题单内的提交
+            from problem_list.models import ProblemListSubmission
+            submissions = submissions.filter(
+                id__in=ProblemListSubmission.objects.filter(
+                    problem_list_id=problem_list_id).values("submission_id"))
         if problem_id:
             try:
                 problem = Problem.objects.get(_id=problem_id, contest_id__isnull=True, visible=True)

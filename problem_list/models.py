@@ -32,6 +32,19 @@ class ProblemListItem(models.Model):
         ordering = ["order", "id"]
 
 
+class ProblemListSubmission(models.Model):
+    """题单内提交的来源记录：从题单弹层交题时写入，
+    提交信息过滤与题单进度都只认这里的提交"""
+    problem_list = models.ForeignKey(ProblemList, on_delete=models.CASCADE)
+    submission_id = models.CharField(max_length=32, db_index=True)
+    problem = models.ForeignKey(Problem, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    create_time = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "problem_list_submission"
+
+
 class ProblemListDone(models.Model):
     """题单内独立记账：只有题目进入题单之后的 AC 才写这里，
     题库历史提交/其他入口的提前通过不影响题单进度"""
