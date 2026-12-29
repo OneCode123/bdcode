@@ -116,7 +116,8 @@ class UserAdminAPI(APIView):
                 return self.error("User does not exist")
             return self.success(UserAdminSerializer(user).data)
 
-        user = User.objects.all().order_by("-create_time")
+        # 待审核/已拒绝的注册学员不进用户列表（在「待通过的注册学员」审批卡中处理）
+        user = User.objects.all().exclude(reg_status__in=["pending", "rejected"]).order_by("-create_time")
 
         keyword = request.GET.get("keyword", None)
         if keyword:
