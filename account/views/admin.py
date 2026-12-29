@@ -11,7 +11,7 @@ from submission.models import Submission
 from utils.api import APIView, validate_serializer
 from utils.shortcuts import rand_str
 
-from ..decorators import super_admin_required
+from ..decorators import super_admin_required, admin_role_required
 from ..models import AdminType, ProblemListPermission, ProblemPermission, User, UserProfile
 from ..serializers import EditUserSerializer, UserAdminSerializer, GenerateUserSerializer
 from ..serializers import ImportUserSeralizer
@@ -226,3 +226,37 @@ class AdminAdjustCoinAPI(APIView):
         except UserProfile.DoesNotExist:
             return self.error("用户不存在")
         return self.success({"coin": profile.coin})
+
+
+class UserApprovalAPI(APIView):
+    """
+    注册审批：待通过/已拒绝学员列表 + 通过/拒绝/撤回
+    """
+    @admin_role_required
+    def get(self, request):
+        users = list(User.objects.filter(reg_status__in=["pending", "rejected"]).order_by(
+            "-create_time")[:200])
+        users.sort(key=lambda u: 0 if u.reg_status == "pending" else 1)
+        return self.success([{
+            "id": u.id,
+            "username": u.username,
+            "email": u.email,
+            "create_time": u.create_time.strftime("%Y-%m-%d %H:%M:%S") if u.create_time else "",
+            "reg_status": u.reg_status,
+            "reg_note": u.reg_note or "",
+        } for u in users])
+
+    @admin_role_required
+    def post(self, request):
+        action = request.data.get("action")
+        user_ids = request.data.get("user_ids") or []
+        note = (request.data.get("note") or "").strip()
+        if action not in ("approve", "reject", "reset") or not user_ids:
+            return self.error("参数错误")
+        if action == "reject" and not note:
+            return self.error("请填写拒绝原因")
+        if len(note) > 200:
+            note = note[:200]
+        status = {"approve": "approved", "reject": "rejected", "reset": "pending"}[action]
+        updated = User.objects.filter(id__in=user_ids).update(reg_status=status, reg_note=note if action == "reject" else None)
+        return self.success({"updated": updated})

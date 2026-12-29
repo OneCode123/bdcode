@@ -164,6 +164,10 @@ class UserLoginAPI(APIView):
         if user:
             if user.is_disabled:
                 return self.error("Your account has been disabled")
+            if getattr(user, "reg_status", "approved") == "pending":
+                return self.error("您的注册申请正在等待管理员审核，通过后即可登录")
+            if getattr(user, "reg_status", "approved") == "rejected":
+                return self.error("您的注册申请未通过审核" + (f"：{user.reg_note}" if user.reg_note else ""))
             if not user.two_factor_auth:
                 auth.login(request, user)
                 return self.success("Succeeded")
@@ -225,7 +229,7 @@ class UserRegisterAPI(APIView):
             return self.error("Username already exists")
         if User.objects.filter(email=data["email"]).exists():
             return self.error("Email already exists")
-        user = User.objects.create(username=data["username"], email=data["email"])
+        user = User.objects.create(username=data["username"], email=data["email"], reg_status="pending")
         user.set_password(data["password"])
         user.save()
         UserProfile.objects.create(user=user)
