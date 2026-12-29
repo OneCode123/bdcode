@@ -3,7 +3,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("account", "0013_userprofile_coin"),
+        ("account", "0014_auto_20261228_0456"),
     ]
 
     operations = [
