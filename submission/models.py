@@ -41,7 +41,8 @@ class Submission(models.Model):
     ip = models.TextField(null=True)
 
     def check_user_permission(self, user, check_share=True):
-        if self.user_id == user.id or user.is_super_admin() or user.can_mgmt_all_problem() or self.problem.created_by_id == user.id:
+        # 管理员（含超管）可查看所有人的提交详情与代码；普通用户规则不变
+        if self.user_id == user.id or user.is_admin_role() or user.is_super_admin() or user.can_mgmt_all_problem() or self.problem.created_by_id == user.id:
             return True
 
         if check_share:
