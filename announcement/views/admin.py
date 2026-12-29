@@ -26,6 +26,21 @@ class OwnAnnouncementAPI(APIView):
                                                    visible=data["visible"])
         return self.success(AnnouncementSerializer(announcement).data)
 
+    @validate_serializer(EditAnnouncementSerializer)
+    @admin_role_required
+    def put(self, request):
+        """编辑自己的公告（标题/内容/可见性）"""
+        data = request.data
+        try:
+            announcement = Announcement.objects.get(id=data["id"], created_by=request.user)
+        except Announcement.DoesNotExist:
+            return self.error("公告不存在或不属于你")
+        announcement.title = data["title"]
+        announcement.content = data["content"]
+        announcement.visible = data["visible"]
+        announcement.save()
+        return self.success(AnnouncementSerializer(announcement).data)
+
     @admin_role_required
     def delete(self, request):
         ann_id = request.GET.get("id")
