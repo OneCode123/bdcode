@@ -1,10 +1,40 @@
-from account.decorators import super_admin_required
+from account.decorators import super_admin_required, admin_role_required
 from options.models import SysOptions
 from utils.api import APIView, validate_serializer
 
 from announcement.models import Announcement
 from announcement.serializers import (AnnouncementSerializer, CreateAnnouncementSerializer,
                                       EditAnnouncementSerializer)
+
+
+class OwnAnnouncementAPI(APIView):
+    """
+    普通管理员公告管理：仅能查看/发布/删除自己创建的公告
+    """
+    @admin_role_required
+    def get(self, request):
+        ann = Announcement.objects.filter(created_by=request.user).order_by("-create_time")
+        return self.success(self.paginate_data(request, ann, AnnouncementSerializer))
+
+    @validate_serializer(CreateAnnouncementSerializer)
+    @admin_role_required
+    def post(self, request):
+        data = request.data
+        announcement = Announcement.objects.create(title=data["title"],
+                                                   content=data["content"],
+                                                   created_by=request.user,
+                                                   visible=data["visible"])
+        return self.success(AnnouncementSerializer(announcement).data)
+
+    @admin_role_required
+    def delete(self, request):
+        ann_id = request.GET.get("id")
+        if not ann_id:
+            return self.error("Parameter error, id is required")
+        deleted = Announcement.objects.filter(id=ann_id, created_by=request.user).delete()
+        if not deleted[0]:
+            return self.error("公告不存在或不属于你")
+        return self.success()
 
 
 class AnnouncementOrderAPI(APIView):
