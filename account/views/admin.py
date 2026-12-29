@@ -229,6 +229,31 @@ class AdminAdjustCoinAPI(APIView):
         return self.success({"coin": profile.coin})
 
 
+class UserSingleCreateAPI(APIView):
+    """
+    单个生成用户：用户名/真实姓名/密码 -> 普通用户（可直接登录，无需审批）
+    """
+    @admin_role_required
+    def post(self, request):
+        import re
+        username = (request.data.get("username") or "").strip()
+        real_name = (request.data.get("real_name") or "").strip()
+        password = str(request.data.get("password") or "")
+        if not re.match(r"^[a-zA-Z0-9_]{3,20}$", username):
+            return self.error("用户名需为3-20位字母、数字或下划线")
+        if not real_name or len(real_name) > 50:
+            return self.error("请填写真实姓名（50字以内）")
+        if len(password) < 6 or len(password) > 20:
+            return self.error("密码长度需在6-20位之间")
+        if User.objects.filter(username__iexact=username).exists():
+            return self.error("用户名已存在")
+        user = User.objects.create(username=username, email=None, reg_status="approved")
+        user.set_password(password)
+        user.save()
+        UserProfile.objects.create(user=user, real_name=real_name)
+        return self.success({"id": user.id, "username": username})
+
+
 class UserApprovalAPI(APIView):
     """
     注册审批：待通过/已拒绝学员列表 + 通过/拒绝/撤回
