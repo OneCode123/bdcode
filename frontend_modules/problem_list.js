@@ -83,6 +83,7 @@
     '#oj-pl-view .m-stamp.on::before{content:"";position:absolute;inset:2px;border:2px dotted rgba(25,190,107,.45);border-radius:2px}',
     '#oj-pl-view .m-stamp .post{position:absolute;top:3px;right:3px;font-size:8.5px;color:rgba(245,108,108,.85);border:1px solid rgba(245,108,108,.6);border-radius:99px;padding:1px 5px;transform:rotate(10deg);white-space:nowrap}',
     '#oj-pl-view .m-stamp.now{border-color:#2d8cf0;color:#2d8cf0;background:#eaf3ff;animation:plmp 1.4s infinite}',
+    '#oj-pl-view .m-stamp.on.now{background:#eefaf2;border:none;color:#19be6b}',
     '@keyframes plmp{50%{box-shadow:0 0 0 4px rgba(45,140,240,.15)}}',
     '#oj-pl-view .m-foot{display:flex;justify-content:space-between;font-size:12px;color:#8a6d3b;margin-top:14px}',
     '#oj-pl-solve{position:fixed;top:60px;left:14px;right:14px;bottom:14px;background:#fff;z-index:100;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,.22)}',
@@ -193,11 +194,15 @@
     return d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate();
   }
   function stampsHTML(stamps, listId) {
+    var lastId = '';
+    try { lastId = localStorage.getItem('pl_last_' + listId) || ''; } catch (e) {}
+    var anchorId = '';
+    if (lastId && (stamps || []).some(function (s) { return String(s._id) === lastId; })) anchorId = lastId;
     var seenNow = false;
     return (stamps || []).map(function (s, i) {
-      if (s.done) return '<div class="m-stamp on" data-stamp="' + s._id + '" data-list="' + listId + '" title="已通过">✓<span class="post">' + fmtDate(s.ac_time) + '</span></div>';
-      if (!seenNow) { seenNow = true; return '<div class="m-stamp now" data-stamp="' + s._id + '" data-list="' + listId + '" title="当前题">?</div>'; }
-      return '<div class="m-stamp" data-stamp="' + s._id + '" data-list="' + listId + '" title="未通过">' + (i + 1) + '</div>';
+      var anchor = anchorId ? String(s._id) === anchorId : (!s.done && !seenNow && (seenNow = true));
+      if (s.done) return '<div class="m-stamp on' + (anchor ? ' now' : '') + '" data-stamp="' + s._id + '" data-list="' + listId + '" title="' + (anchor ? '最近做到这题' : '已通过') + '">✓<span class="post">' + fmtDate(s.ac_time) + '</span></div>';
+      return '<div class="m-stamp' + (anchor ? ' now' : '') + '" data-stamp="' + s._id + '" data-list="' + listId + '" title="' + (anchor ? '当前题' : '未通过') + '">' + (anchor ? '?' : (i + 1)) + '</div>';
     }).join('');
   }
   function bindStamps(scope) {
@@ -295,12 +300,21 @@
       v.querySelectorAll('[data-solve]').forEach(function (a) {
         a.addEventListener('click', function () { openSolve(a.getAttribute('data-solve'), id); });
       });
+      if (__plRestore) {
+        var y0 = __plRestore; __plRestore = 0;
+        setTimeout(function () {
+          var cur = v.querySelector('.m-stamp.now');
+          if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'center' });
+          else window.scrollTo(0, y0);
+        }, 80);
+      }
       if (d.just_awarded) showAward(v, d.title);
     });
   }
 
   /* ---------- 题单内做题：弹层内嵌完整题目页，不跳出题单 ---------- */
   function openSolve(problemId, listId) {
+    try { localStorage.setItem('pl_last_' + listId, String(problemId)); } catch (e) {}
     if (document.getElementById('oj-pl-solve')) closeSolve(false);
     var box = document.createElement('div');
     box.id = 'oj-pl-solve';
@@ -402,12 +416,16 @@
       } catch (e) {}
     });
   }
+  var __plRestore = 0;
   function closeSolve(refresh) {
     var box = document.getElementById('oj-pl-solve');
     if (box) box.remove();
     if (refresh) {
       var m = location.pathname.match(/^\/problem-list\/(\d+)/);
-      if (m) renderDetail(Number(m[1]));
+      if (m) {
+        __plRestore = window.scrollY || document.documentElement.scrollTop || 0;
+        renderDetail(Number(m[1]));
+      }
     }
   }
 
