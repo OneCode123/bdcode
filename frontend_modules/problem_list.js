@@ -312,6 +312,44 @@
     box.querySelector('#oj-pl-solve-close').addEventListener('click', function () { closeSolve(true); });
     box.addEventListener('click', function (e) { if (e.target === box) closeSolve(true); });
     var frame = box.querySelector('iframe');
+    /* 按 iframe 当前路由维护标题区按钮：题面页=关闭（收起弹层），其他页=返回（回题面页） */
+    function syncChrome() {
+      try {
+        var d = frame.contentDocument;
+        if (!d || !d.body) return;
+        var path = '';
+        try { path = frame.contentWindow.location.pathname; } catch (e0) {}
+        var isProblem = /^\/problem\//.test(path);
+        var menu2 = d.querySelector('.ivu-menu');
+        var hd2 = menu2 && menu2.closest('body>div>div');
+        if (hd2 && !hd2.querySelector('.content-app')) hd2.style.display = 'none';
+        var ca2 = d.querySelector('.content-app');
+        if (ca2) ca2.style.marginTop = '12px';
+        var mode = isProblem ? 'close' : 'back';
+        var old = d.getElementById('oj-pl-solve-close');
+        if (old && old.getAttribute('data-mode') === mode) return;
+        var pt2 = d.querySelector('.panel-title');
+        if (!pt2) return;
+        if (old) old.remove();
+        var tn2 = pt2.querySelector(':scope > div, :scope > h1, :scope > span') || pt2;
+        var nb = document.createElement('button');
+        nb.className = 'close';
+        nb.id = 'oj-pl-solve-close';
+        nb.setAttribute('data-mode', mode);
+        nb.textContent = isProblem ? '关闭' : '返回';
+        nb.style.cssText = 'display:inline-flex;align-items:center;vertical-align:middle;margin-left:14px;padding:4px 16px;font-size:13px;font-weight:700;color:#fff;background:linear-gradient(180deg,#4da3ff,#2d8cf0);border:none;border-radius:12px;cursor:pointer;box-shadow:2px 2px 5px rgba(150,160,185,.45)';
+        nb.addEventListener('click', function () {
+          if (mode === 'close') { closeSolve(true); return; }
+          try { frame.contentWindow.location.href = '/problem/' + encodeURIComponent(problemId); } catch (e1) {}
+        });
+        tn2.appendChild(nb);
+        var hint = box.querySelector('.hint');
+        if (hint && isProblem) {
+          hint.style.cssText = 'display:inline-flex;align-items:center;vertical-align:middle;margin-left:10px;padding:3px 12px;font-size:12px;font-weight:600;color:#5a6b82;background:#e8ecf3;border-radius:99px;box-shadow:inset 2px 2px 4px #c8cfdd,inset -2px -2px 4px #fff;position:static;top:auto;left:auto';
+          tn2.appendChild(hint);
+        }
+      } catch (e) {}
+    }
     frame.addEventListener('load', function () {
       try {
         var doc = frame.contentDocument;
@@ -321,21 +359,9 @@
         if (header && !header.querySelector('.content-app')) header.style.display = 'none';
         var ca = doc.querySelector('.content-app');
         if (ca) ca.style.marginTop = '12px';
-        // 关闭按钮挪到题目名字的右边（同源 iframe 内搬移，监听随节点保留）
-        var pt = doc.querySelector('.panel-title');
-        if (pt) {
-          var tnode = pt.querySelector(':scope > div, :scope > h1, :scope > span') || pt;
-          var btn = box.querySelector('#oj-pl-solve-close');
-          if (btn) {
-            btn.style.cssText = 'display:inline-flex;align-items:center;vertical-align:middle;margin-left:14px;padding:4px 16px;font-size:13px;font-weight:700;color:#fff;background:linear-gradient(180deg,#4da3ff,#2d8cf0);border:none;border-radius:12px;cursor:pointer;box-shadow:2px 2px 5px rgba(150,160,185,.45);position:static;top:auto;right:auto';
-            tnode.appendChild(btn);
-          }
-          var hint = box.querySelector('.hint');
-          if (hint) {
-            hint.style.cssText = 'display:inline-flex;align-items:center;vertical-align:middle;margin-left:10px;padding:3px 12px;font-size:12px;font-weight:600;color:#5a6b82;background:#e8ecf3;border-radius:99px;box-shadow:inset 2px 2px 4px #c8cfdd,inset -2px -2px 4px #fff;position:static;top:auto;left:auto';
-            tnode.appendChild(hint);
-          }
-        }
+        var ph = box.querySelector('#oj-pl-solve-close');
+        if (ph) ph.remove();
+        syncChrome();
         // 给题单弹层内的请求打上题单来源标记：
         // 交题带 problem_list_id；提交信息列表按题单过滤
         var win = frame.contentWindow;
@@ -363,37 +389,15 @@
             return XS.call(this, body);
           };
         }
-        /* 守卫：iframe 内 SPA 换路由（如点提交信息）会销毁搬进去的关闭按钮，
-           轮询检测丢失则重新挂到当前页标题区 */
+        /* 守卫：iframe 内 SPA 换路由会销毁标题区按钮；同时监听外层路由，
+           点导航（如题单/首页）离开当前页时自动收起弹层 */
         if (!box.__plGuard) {
+          var startPath = location.pathname;
           box.__plGuard = setInterval(function () {
             if (!document.getElementById("oj-pl-solve")) { clearInterval(box.__plGuard); box.__plGuard = null; return; }
-            try {
-              var d = frame.contentDocument;
-              if (!d || !d.body) return;
-              var btn = box.querySelector("#oj-pl-solve-close");
-              if (btn && btn.closest && btn.closest("#oj-pl-solve")) return; /* 还在 iframe 里（closest 跨文档可用则走这条） */
-              var inFrame = false;
-              try { inFrame = !!(d.getElementById && d.getElementById("oj-pl-solve-close")); } catch (e2) {}
-              if (inFrame) return;
-              /* 按钮没了：重建并挂到当前页 panel-title */
-              var menu2 = d.querySelector(".ivu-menu");
-              var hd2 = menu2 && menu2.closest("body>div>div");
-              if (hd2 && !hd2.querySelector(".content-app")) hd2.style.display = "none";
-              var ca2 = d.querySelector(".content-app");
-              if (ca2) ca2.style.marginTop = "12px";
-              var pt2 = d.querySelector(".panel-title");
-              if (!pt2) return;
-              var tn2 = pt2.querySelector(":scope > div, :scope > h1, :scope > span") || pt2;
-              var nb = document.createElement("button");
-              nb.className = "close";
-              nb.id = "oj-pl-solve-close";
-              nb.textContent = "返回题单";
-              nb.style.cssText = "display:inline-flex;align-items:center;vertical-align:middle;margin-left:14px;padding:4px 16px;font-size:13px;font-weight:700;color:#fff;background:linear-gradient(180deg,#4da3ff,#2d8cf0);border:none;border-radius:12px;cursor:pointer;box-shadow:2px 2px 5px rgba(150,160,185,.45)";
-              nb.addEventListener("click", function () { closeSolve(true); });
-              tn2.appendChild(nb);
-            } catch (e) {}
-          }, 600);
+            if (location.pathname !== startPath) { closeSolve(false); return; }
+            syncChrome();
+          }, 500);
         }
       } catch (e) {}
     });
