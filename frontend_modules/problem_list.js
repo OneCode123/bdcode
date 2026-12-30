@@ -70,7 +70,7 @@
     '#oj-pl-view .pl-award p{color:#667;font-size:14px;margin-bottom:18px}',
     '@keyframes plpop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}',
     '@media (max-width:640px){#oj-pl-view .pl-grid{grid-template-columns:1fr}#oj-pl-view .pl-ring{position:static;transform:none;margin-top:8px}}',
-    'body.oj-pl-on .ivu-menu-horizontal .ivu-menu-item-active:not(#oj-pl-nav){border-bottom-color:transparent}',
+    'body.oj-pl-on .ivu-menu-horizontal .ivu-menu-item-active:not(#oj-pl-nav){border-bottom-color:transparent;color:#495060!important}',
     '#oj-pl-view .pl-card.m{padding:20px 22px;background:linear-gradient(#fff,#fbfcff);border:1px solid #e8e3d0}',
     '#oj-pl-view .pl-card.m:hover{box-shadow:0 10px 24px rgba(180,150,60,.2)}',
     '#oj-pl-view .pl-card.m.done{border-color:#e8c86a;box-shadow:0 0 0 2px #f6e3a8 inset}',
@@ -466,9 +466,18 @@
     }
     var on = /^\/problem-list/.test(location.pathname);
     nav.className = 'ivu-menu-item' + (on ? ' ivu-menu-item-active' : '');
-    // 题单激活时，SPA 路由停留在旧页面导致旧菜单项也有底线；
-    // 用 body 类纯 CSS 覆盖其他项的下划线，不动 Vue 维护的类名
     document.body.classList.toggle('oj-pl-on', on);
+    // 题单是伪路由，Vue 菜单不知道离开原页面了，旧项的 active/selected 类会残留
+    // （表现为其它标签一直发蓝）。进入题单时主动清掉，Vue 下次路由变化会自行重设。
+    if (on) {
+      var lis = document.querySelectorAll('#header .ivu-menu-item');
+      for (var li = 0; li < lis.length; li++) {
+        var it = lis[li];
+        if (it.id === 'oj-pl-nav') continue;
+        it.classList.remove('ivu-menu-item-active');
+        it.classList.remove('ivu-menu-item-selected');
+      }
+    }
   }
 
   /* ---------- URL 同步（router push/back 时自动收起题单视图） ---------- */
