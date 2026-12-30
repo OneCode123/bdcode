@@ -4,7 +4,7 @@ from account.models import User
 
 class UserDragon(models.Model):
     """喷火龙宠物状态（1:1 挂 user）。规则见 dragon/services.py 顶部注释。"""
-    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True)
     streak_days = models.IntegerField(default=0)      # 已结算连续打卡天数
     best_streak = models.IntegerField(default=0)      # 历史最长连击
     last_checkin_date = models.DateField(null=True)   # 最后打卡日（连/断/饿死唯一依据）
