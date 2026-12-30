@@ -363,6 +363,38 @@
             return XS.call(this, body);
           };
         }
+        /* 守卫：iframe 内 SPA 换路由（如点提交信息）会销毁搬进去的关闭按钮，
+           轮询检测丢失则重新挂到当前页标题区 */
+        if (!box.__plGuard) {
+          box.__plGuard = setInterval(function () {
+            if (!document.getElementById("oj-pl-solve")) { clearInterval(box.__plGuard); box.__plGuard = null; return; }
+            try {
+              var d = frame.contentDocument;
+              if (!d || !d.body) return;
+              var btn = box.querySelector("#oj-pl-solve-close");
+              if (btn && btn.closest && btn.closest("#oj-pl-solve")) return; /* 还在 iframe 里（closest 跨文档可用则走这条） */
+              var inFrame = false;
+              try { inFrame = !!(d.getElementById && d.getElementById("oj-pl-solve-close")); } catch (e2) {}
+              if (inFrame) return;
+              /* 按钮没了：重建并挂到当前页 panel-title */
+              var menu2 = d.querySelector(".ivu-menu");
+              var hd2 = menu2 && menu2.closest("body>div>div");
+              if (hd2 && !hd2.querySelector(".content-app")) hd2.style.display = "none";
+              var ca2 = d.querySelector(".content-app");
+              if (ca2) ca2.style.marginTop = "12px";
+              var pt2 = d.querySelector(".panel-title");
+              if (!pt2) return;
+              var tn2 = pt2.querySelector(":scope > div, :scope > h1, :scope > span") || pt2;
+              var nb = document.createElement("button");
+              nb.className = "close";
+              nb.id = "oj-pl-solve-close";
+              nb.textContent = "返回题单";
+              nb.style.cssText = "display:inline-flex;align-items:center;vertical-align:middle;margin-left:14px;padding:4px 16px;font-size:13px;font-weight:700;color:#fff;background:linear-gradient(180deg,#4da3ff,#2d8cf0);border:none;border-radius:12px;cursor:pointer;box-shadow:2px 2px 5px rgba(150,160,185,.45)";
+              nb.addEventListener("click", function () { closeSolve(true); });
+              tn2.appendChild(nb);
+            } catch (e) {}
+          }, 600);
+        }
       } catch (e) {}
     });
   }
