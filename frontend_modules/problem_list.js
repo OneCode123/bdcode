@@ -144,6 +144,7 @@
     if (!showView()) { location.href = '/problem-list.html'; return; }
     var v = document.getElementById(VIEW_ID);
     v.innerHTML = '<div class="pl-msg">题单加载中…</div>';
+    document.title = 'bdcode建码信奥 | 题单';
     api('/api/problem_lists/?limit=100').then(function (res) {
       if (!active) return;
       if (res.json.error === 'login-required' || res.json.error === 'permission-denied') {
@@ -274,6 +275,7 @@
         return;
       }
       var d = res.json.data;
+      document.title = 'bdcode建码信奥 | ' + d.title;
       var html = '<div class="pl-back" id="pl-back">← 返回题单广场</div>';
       html += '<div class="pl-head"><div class="info">'
         + '<div class="name">' + esc(d.title) + '</div>'
