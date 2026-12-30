@@ -30,6 +30,7 @@
   var css = document.createElement('style');
   css.textContent = [
     '#oj-pl-view{margin:80px 0 0;padding:0 2.2%;min-height:calc(100vh - 80px);position:relative;z-index:1}',
+    '#oj-pl-page #oj-pl-view{margin-top:12px}',
     '#oj-pl-view *{box-sizing:border-box;margin:0;padding:0;font-family:inherit}',
     '#oj-pl-view a{color:#2d8cf0;text-decoration:none}',
     '#oj-pl-view .pl-tip{color:rgba(80,95,120,.75);font-size:13px;margin:2px 0 18px}',
@@ -70,7 +71,6 @@
     '#oj-pl-view .pl-award p{color:#667;font-size:14px;margin-bottom:18px}',
     '@keyframes plpop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}',
     '@media (max-width:640px){#oj-pl-view .pl-grid{grid-template-columns:1fr}#oj-pl-view .pl-ring{position:static;transform:none;margin-top:8px}}',
-    'body.oj-pl-on .ivu-menu-horizontal .ivu-menu-item-active:not(#oj-pl-nav){border-bottom-color:transparent;color:#495060!important}',
     '#oj-pl-view .pl-card.m{padding:20px 22px;background:linear-gradient(#fff,#fbfcff);border:1px solid #e8e3d0}',
     '#oj-pl-view .pl-card.m:hover{box-shadow:0 10px 24px rgba(180,150,60,.2)}',
     '#oj-pl-view .pl-card.m.done{border-color:#e8c86a;box-shadow:0 0 0 2px #f6e3a8 inset}',
@@ -124,7 +124,8 @@
     var ca = document.querySelector('.content-app');
     var v = ensureContainer();
     if (!v || !ca) return false;
-    ca.style.display = 'none';
+    /* 原生路由模式下视图在 content-app 内部，不能隐藏它 */
+    if (!document.getElementById('oj-pl-page')) ca.style.display = 'none';
     v.style.display = '';
     document.body.classList.add('oj-pl-on');
     active = true;
@@ -140,13 +141,10 @@
   }
 
   /* ---------- 广场 ---------- */
-  var wantTitle = '题单';
   function renderPlaza() {
     if (!showView()) { location.href = '/problem-list.html'; return; }
     var v = document.getElementById(VIEW_ID);
     v.innerHTML = '<div class="pl-msg">题单加载中…</div>';
-    wantTitle = '题单';
-    document.title = 'bdcode建码信奥 | 题单';
     api('/api/problem_lists/?limit=100').then(function (res) {
       if (!active) return;
       if (res.json.error === 'login-required' || res.json.error === 'permission-denied') {
@@ -247,15 +245,13 @@
 
   /* ---------- 详情 ---------- */
   function goDetail(id) {
-    history.pushState({ ojpl: id }, '', '/problem-list/' + id);
-    lastPath = location.pathname;
-    renderDetail(id);
+    if (window.__ojPlNav) { window.__ojPlNav('/problem-list/' + id); }
+    else { history.pushState({ ojpl: id }, '', '/problem-list/' + id); renderDetail(id); }
     window.scrollTo(0, 0);
   }
   function goPlaza() {
-    history.pushState({ ojpl: 0 }, '', '/problem-list');
-    lastPath = location.pathname;
-    renderPlaza();
+    if (window.__ojPlNav) { window.__ojPlNav('/problem-list'); }
+    else { history.pushState({ ojpl: 0 }, '', '/problem-list'); renderPlaza(); }
     window.scrollTo(0, 0);
   }
 
@@ -277,8 +273,7 @@
         return;
       }
       var d = res.json.data;
-      wantTitle = d.title;
-      document.title = 'bdcode建码信奥 | ' + d.title;
+      if (window.__ojPlSetTitle) { try { window.__ojPlSetTitle(d.title); } catch (e) {} }
       var html = '<div class="pl-back" id="pl-back">← 返回题单广场</div>';
       html += '<div class="pl-head"><div class="info">'
         + '<div class="name">' + esc(d.title) + '</div>'
@@ -448,71 +443,32 @@
     try { if (window.__acCyberShow) window.__acCyberShow({ title: '题单通关', sub: '金币 +50' }); } catch (e) {}
   }
 
-  /* ---------- 导航入口 ---------- */
-  function findAnchor() {
-    var lis = document.querySelectorAll('.ivu-menu-item');
-    for (var i = 0; i < lis.length; i++) {
-      if ((lis[i].textContent || '').replace(/\s+/g, '') === '练习&比赛') return lis[i];
-    }
-    return null;
-  }
-  function ensureNav() {
-    var nav = document.getElementById('oj-pl-nav');
-    if (!nav) {
-      var anchor = findAnchor();
-      if (!anchor || !anchor.parentNode) return;
-      nav = document.createElement('li');
-      nav.id = 'oj-pl-nav';
-      nav.className = 'ivu-menu-item';
-      nav.style.cursor = 'pointer';
-      nav.textContent = '题单';
-      nav.addEventListener('click', function () { goPlaza(); });
-      anchor.parentNode.insertBefore(nav, anchor.nextSibling);
-    }
-    var on = /^\/problem-list/.test(location.pathname);
-    nav.className = 'ivu-menu-item' + (on ? ' ivu-menu-item-active' : '');
-    document.body.classList.toggle('oj-pl-on', on);
-    if (on) {
-      var want = 'bdcode建码信奥 | ' + wantTitle;
-      if (document.title !== want) document.title = want;
-    }
-    // 题单是伪路由，Vue 菜单不知道离开原页面了，旧项的 active/selected 类会残留
-    // （表现为其它标签一直发蓝）。进入题单时主动清掉，Vue 下次路由变化会自行重设。
-    if (on) {
-      var lis = document.querySelectorAll('#header .ivu-menu-item');
-      for (var li = 0; li < lis.length; li++) {
-        var it = lis[li];
-        if (it.id === 'oj-pl-nav') continue;
-        it.classList.remove('ivu-menu-item-active');
-        it.classList.remove('ivu-menu-item-selected');
-      }
-    }
-  }
-
-  /* ---------- URL 同步（router push/back 时自动收起题单视图） ---------- */
-  function syncFromLocation() {
-    var m = location.pathname.match(/^\/problem-list(?:\/(\d+))?\/?$/);
-    if (m) {
-      if (m[1]) renderDetail(Number(m[1])); else renderPlaza();
-    } else if (active) {
-      hideView();
-    }
-  }
-
-  window.addEventListener('popstate', syncFromLocation);
+  /* ---------- 与 Vue 原生路由的协作入口 ---------- */
+  window.__ojPlEnter = function (id) {
+    if (id) renderDetail(id); else renderPlaza();
+  };
+  window.__ojPlLeave = function () {
+    closeSolve(false);
+  };
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSolve(false); });
 
-  ensureNav();
-  setInterval(ensureNav, 1000);
-  // 兜底：SPA router pushState 不触发 popstate，用轻量轮询比对 URL
-  var lastPath = location.pathname;
-  setInterval(function () {
-    if (location.pathname !== lastPath) {
-      lastPath = location.pathname;
-      syncFromLocation();
-    }
-  }, 300);
-
-  // 直接访问 /problem-list 时（router 不认识该路径）渲染题单
-  if (/^\/problem-list/.test(location.pathname)) syncFromLocation();
+  /* 兜底：若页面没有挂载 Vue 题单组件（旧缓存 bundle / 静态页），
+     退回伪路由模式，保证题单永远可访问 */
+  function legacyBoot() {
+    if (document.getElementById('oj-pl-page')) return;
+    if (!/^\/problem-list/.test(location.pathname)) return;
+    var lastPath = location.pathname;
+    var sync = function () {
+      if (document.getElementById('oj-pl-page')) return;
+      var m = location.pathname.match(/^\/problem-list(?:\/(\d+))?\/?$/);
+      if (m) { if (m[1]) renderDetail(Number(m[1])); else renderPlaza(); }
+      else if (active) hideView();
+    };
+    window.addEventListener('popstate', sync);
+    sync();
+    setInterval(function () {
+      if (location.pathname !== lastPath) { lastPath = location.pathname; sync(); }
+    }, 300);
+  }
+  setTimeout(legacyBoot, 1200);
 })();
