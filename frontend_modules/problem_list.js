@@ -140,10 +140,12 @@
   }
 
   /* ---------- 广场 ---------- */
+  var wantTitle = '题单';
   function renderPlaza() {
     if (!showView()) { location.href = '/problem-list.html'; return; }
     var v = document.getElementById(VIEW_ID);
     v.innerHTML = '<div class="pl-msg">题单加载中…</div>';
+    wantTitle = '题单';
     document.title = 'bdcode建码信奥 | 题单';
     api('/api/problem_lists/?limit=100').then(function (res) {
       if (!active) return;
@@ -275,6 +277,7 @@
         return;
       }
       var d = res.json.data;
+      wantTitle = d.title;
       document.title = 'bdcode建码信奥 | ' + d.title;
       var html = '<div class="pl-back" id="pl-back">← 返回题单广场</div>';
       html += '<div class="pl-head"><div class="info">'
@@ -469,6 +472,10 @@
     var on = /^\/problem-list/.test(location.pathname);
     nav.className = 'ivu-menu-item' + (on ? ' ivu-menu-item-active' : '');
     document.body.classList.toggle('oj-pl-on', on);
+    if (on) {
+      var want = 'bdcode建码信奥 | ' + wantTitle;
+      if (document.title !== want) document.title = want;
+    }
     // 题单是伪路由，Vue 菜单不知道离开原页面了，旧项的 active/selected 类会残留
     // （表现为其它标签一直发蓝）。进入题单时主动清掉，Vue 下次路由变化会自行重设。
     if (on) {
