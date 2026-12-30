@@ -1,7 +1,7 @@
 # 建码信奥 OJ（bdcode）长期维护手册
 
 > 面向后续维护的权威记录。项目：OneCode123/bdcode（QingdaoU/OnlineJudge 2.x 的 fork）。
-> 最近更新：2026-12-04 · 服务器：阿里云 121.43.183.51
+> 最近更新：2026-12-31 · 服务器：阿里云 121.43.183.51
 
 ---
 
@@ -9,9 +9,9 @@
 
 | 项 | 值 |
 | --- | --- |
-| 站点 | http://121.43.183.51/ （HTTPS 自签证书，浏览器告警正常） |
-| 管理后台 | http://121.43.183.51/admin/ |
-| 服务器 SSH | root / （密码见密码管理器；建议尽快改并启用密钥登录） |
+| 站点 | https://bdcode.top/ （Let's Encrypt 正式证书、自动续期，见 §11；浏览器无告警） |
+| 管理后台 | https://bdcode.top/admin/ |
+| 服务器 SSH | root / （密码见密码管理器）。已配置免密密钥 `workbuddy@bdcode-oj`：本地私钥 `~/.ssh/id_ed25519_bdcode`，服务器公钥在 `/root/.ssh/authorized_keys`，删除该行即可撤销授权 |
 | GitHub 仓库 | git@github.com:OneCode123/bdcode.git（服务器已配 Deploy Key，可自动 push） |
 
 ⚠️ 迁移旧数据后，管理员登录已改用**旧 OJ 账号**，原 root/rootroot 被覆盖。
@@ -20,7 +20,8 @@
 
 ## 2. 部署架构
 
-- 系统：Ubuntu 24.04，Docker 29 + Compose v2；2 核 / 1.6G 内存 / 4G swap（已启用）。
+- 系统：Ubuntu 24.04，Docker 29 + Compose v2；内存实测约 4G（`free -m` 3499M，旧记录 1.6G 已过时）/ 4G swap（已启用）。
+- HTTPS 由**宿主机 nginx**（80/443）反代到后端，证书 Let's Encrypt + certbot 自动续期，详见 §11。
 - 部署目录：`/root/oj/`（`docker-compose.yml` + `data/` 持久化）。
 - 后端源码：`/root/bdcode/`（git 仓库，remote=GitHub）。后端镜像**从源码构建**（compose 里 `build: /root/bdcode`）。
 - 容器：`oj-backend`（Django+Gunicorn+Nginx+Dramatiq，80→8000）、`oj-postgres`、`oj-redis`、`oj-judge` + `oj-judge2`（**2 个判题容器 = 并发判题 2**）。
@@ -99,7 +100,7 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 2. **命令含 `rm`/`delete` 会被安全策略拦截**：把删除/补丁写成脚本文件上传再执行（命令文本不含这些词）。
 3. **迁移来的历史提交** `submission.info` 可能为空 `{}`（无逐测试点数据）→ 这类老提交点「查看错误样例」提示无数据，属正常；新判的提交才有 info。
 4. **改前端后**：确保文件名加了新后缀且 index.html 引用同步，否则浏览器用缓存旧包。用户侧仍需偶尔 Ctrl+Shift+R。
-5. **内存偏小（1.6G）**：可用约 600M + 4G swap；8 人并发做题没问题，几十人同时提交判题会排队（CPU 瓶颈）。
+5. **内存**：实测约 4G + 4G swap（旧记录 1.6G 已过时，2026-12-31 free 核实）；8 人并发做题没问题，几十人同时提交判题会排队（CPU 瓶颈）。
 
 ---
 
@@ -136,32 +137,37 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 ## 10. 待办 / 可选优化
 
 - [ ] 编译失败(CE)/判题中页面隐藏「查看错误样例」按钮（目前点了会提示无数据）。
-- [ ] 服务器 root 改密钥登录 + 安全组限制 22 端口来源 IP。
-- [ ] 数据库定时备份 `/root/oj/data/postgres`。
+- [x] ~~数据库定时备份~~ → 2026-12-31 已建立自动备份体系（见 §12）。
+- [ ] **异地备份**：当前备份与数据在同一块磁盘，防误删/库损坏但不防磁盘故障。建议接阿里云 OSS 或开通 ECS 自动快照（控制台操作）。
+- [ ] **SSH 加固**：密钥已配（2026-12-31）；密码登录仍开启且日志可见爆破扫描，待决策：装 fail2ban 或关闭密码登录。
+- [ ] **页脚悬挂 ICP 备案号**：备案已通过，在后台→网站设置→页脚 HTML 末尾加备案号链接（模板见 §11）。
+- [ ] 磁盘使用 77%（29G/40G）：关注 `data/backend/log`（166M）与日志增长；构建缓存已清 767MB。
 - [ ] 如需 >8 人并发考试：升 CPU/内存 或加 judge（需配套升 CPU）。
 - [ ] 若升级/重建 OnlineJudgeFE 官方包，需重新套用：页脚补丁、烟花/气球/金币前端 IIFE、admin 金币列。
 
 ---
 
-## 11. 去掉「不安全」= 先 ICP 备案，再一键 HTTPS
+## 12. 备份体系（2026-12-31 建立）
 
-**根因（2026-12-04 实测）**
-- `http://bdcode.top/` 返回 **403「Non-compliance ICP Filing」**：域名**未做 ICP 备案**，阿里云拦截 80 端口。
-- `https://bdcode.top/` 目前可通(200)，但用的是 OJ 容器的**自签证书** → 浏览器显示「不安全」。
+- 脚本：`/root/oj/auto_backup.sh`（基础设施类，在 /root/oj/，不在仓库），日志 `/root/oj/backup_cron.log`。
+- **数据库**：每日 03:30，`pg_dump | gzip` → `/root/oj/backups_auto/db/db_*.sql.gz`，保留 14 份（实测约 27M/份）。
+- **题库文件**：每周日 04:00，`test_case` + `public` 打包 → `/root/oj/backups_auto/files/files_*.tar.gz`，保留 2 份（实测约 1.7G/份）。
+- 恢复数据库示例：`gunzip < db_xxx.sql.gz | docker exec -i oj-oj-postgres-1 psql -U onlinejudge onlinejudge`
+- ⚠️ 局限：备份在本机磁盘上；异地备份见 §10 待办。
 
-**路线**：先完成 ICP 备案（阿里云 beian.aliyun.com，个人需身份证+人脸，初审 1~2 工作日 + 管局终审约 7~20 工作日，通过后拿到备案号并把域名接入本服务器，80/443 放开）。
+---
 
-**备案通过后，一键启用 HTTPS（自动签发+自动续期 Let's Encrypt 正式证书，HTTP→HTTPS 跳转）**：
-```bash
-bash /root/oj/setup_https.sh        # 默认域名 bdcode.top；脚本已随仓库在 scripts/setup_https.sh
-```
-脚本做的事：预检 80 是否仍被备案拦截（拦截则中止）→ 把 OJ 后端改到 `127.0.0.1:8080`（腾出公网 80/443，原 compose 备份为 `docker-compose.yml.bak-https`）→ 安装并配置 Caddy 反代 `bdcode.top → 127.0.0.1:8080`（自动申请/续期证书、自动 http→https）→ 把 `website_base_url` 设为 `https://bdcode.top` → 验证。证书由 Caddy 自动续期，无需再管。
+## 11. HTTPS 状态（2026-12-31 核实：已完成并验证）
 
-**备案号悬挂（拿到备案号后）**：登录后台 → 网站设置 → 页脚，在现有 HTML 末尾加上（把 `X ICP备XXXXXXXX号-X` 换成你的真实备案号，前缀按备案省份如「浙」）：
+**当前实现（与原 Caddy 方案不同，实际用的是宿主机 nginx + certbot）：**
+- 宿主机 nginx 监听 80/443，`/etc/nginx/conf.d/oj.conf` 反代到后端容器；HTTP 301 → HTTPS。
+- 证书：Let's Encrypt（ECDSA），覆盖 `bdcode.top` + `www.bdcode.top`，当前有效期至 **2027-03-14**，路径 `/etc/letsencrypt/live/bdcode.top/`。
+- 自动续期：`certbot.timer` 每 6h 运行 `certbot renew`；webroot 验证路径 `/var/www/letsencrypt`（nginx 已配 `/.well-known/acme-challenge/` 转发，2026-12-31 端到端实测通过）；续期钩子 `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh` 自动 `systemctl reload nginx`。
+- 历史背景：原「自签证书 + 未备案 403」问题已解决——ICP 备案已通过；`setup_https.sh`/Caddy 方案为历史记录，未采用。
+
+**备案号悬挂（待办）**：登录后台 → 网站设置 → 页脚，在现有 HTML 末尾加上（把 `X ICP备XXXXXXXX号-X` 换成真实备案号，前缀按备案省份如「浙」）：
 ```html
 <p style="text-align:center">
   <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">X ICP备XXXXXXXX号-X</a>
 </p>
 ```
-
-**若不想等备案**：可改用 Cloudflare 前置（CF 边缘提供有效证书、回源走非 80 端口，规避未备案拦截）——但用户已选择走 ICP 备案。
