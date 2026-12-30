@@ -229,6 +229,14 @@ class JudgeDispatcher(DispatcherBase):
                 if not earlier_ac:
                     profile.coin = (profile.coin or 0) + 5
                     profile.save(update_fields=["coin"])
+                    # 喷火龙：仅题库新题首 AC 计入（题单弹层内提交不算，比赛已被外层排除）
+                    try:
+                        from problem_list.models import ProblemListSubmission
+                        if not ProblemListSubmission.objects.filter(submission_id=self.submission.id).exists():
+                            from dragon.services import on_bank_first_ac
+                            on_bank_first_ac(self.submission.user_id)
+                    except Exception:
+                        logger.exception("dragon award failed")
         except Exception:
             pass
 

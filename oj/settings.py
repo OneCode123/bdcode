@@ -52,6 +52,7 @@ LOCAL_APPS = [
     'submission',
     'options',
     'judge',
+    'dragon',
 ]
 
 INSTALLED_APPS = VENDOR_APPS + LOCAL_APPS
