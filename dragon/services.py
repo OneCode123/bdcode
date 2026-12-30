@@ -95,6 +95,25 @@ def on_bank_first_ac(user_id):
     return gained
 
 
+def set_stage_debug(user_id, stage):
+    """超管/管理员调试开关：直接设定自己的龙形态（演示/验收用）"""
+    today = timezone.localdate()
+    with transaction.atomic():
+        d, _ = UserDragon.objects.select_for_update().get_or_create(user_id=user_id)
+        if stage == 0:
+            d.stage = 0
+            d.streak_days = 0
+            d.last_checkin_date = None
+        else:
+            d.stage = stage
+            if d.streak_days < TH[stage - 1]:
+                d.streak_days = TH[stage - 1]
+            if d.streak_days > d.best_streak:
+                d.best_streak = d.streak_days
+            d.last_checkin_date = today
+        d.save()
+
+
 def get_status(user_id):
     """公告卡/导航宠物读取接口数据（只读，饿死仅做展示性推导，真正结算在下次写入）"""
     today = timezone.localdate()
