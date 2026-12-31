@@ -2,11 +2,11 @@
 import zipfile, os, shutil, time
 STAGING = "/root/oj/acstyle_staging"
 WD = "/root/oj/srcwork_" + time.strftime("%H%M%S")
-MODULES = ["announce_admin.js","theme.js","problem_list.js","announce_notes.js","coin_badge.js","coin_pos.js","contest_cards.js","code_rain.js","tag_order.js","problem_relief.js","user_approval.js","dragon_note.js","home_relief.js","pl_relief.js","status_relief.js"]
+MODULES = ["announce_admin.js","theme.js","problem_list.js","announce_notes.js","coin_badge.js","cyber.js","coin_pos.js","contest_cards.js","code_rain.js","tag_order.js","problem_relief.js","user_approval.js","dragon_note.js","home_relief.js","pl_relief.js","status_relief.js"]
 OJ_BASE = "oj.e0d114b808ced819af00.js"
-OJ_NEW  = "oj.e0d114b808ced819af00.live7.js"
+OJ_NEW  = "oj.e0d114b808ced819af00.live8.js"
 AD_BASE = "admin.d9f5a4fd17e1fa1de973.js"
-AD_NEW  = "admin.494eec8a39341f970de2.live7.js"
+AD_NEW  = "admin.494eec8a39341f970de2.live8.js"
 os.makedirs(WD)
 zipfile.ZipFile("/root/oj/newdist.zip").extractall(WD)
 DIST = os.path.join(WD, "dist"); JS = os.path.join(DIST, "static", "js")
