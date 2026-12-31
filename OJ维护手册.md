@@ -1,7 +1,7 @@
 # 建码信奥 OJ（bdcode）长期维护手册
 
 > 面向后续维护的权威记录。项目：OneCode123/bdcode（QingdaoU/OnlineJudge 2.x 的 fork）。
-> 最近更新：2026-12-31 · 服务器：阿里云 121.43.183.51
+> 最近更新：2027-01-01 · 服务器：阿里云 121.43.183.51
 
 ---
 
@@ -76,7 +76,8 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 | 登录弹窗 iMessage 气球 | 注入 oj.js 的 IIFE | — | 检测含密码框的可见 `.ivu-modal-wrap`；该 fork 登录是弹窗无 /login 路由 |
 | 金币系统 | 见下 | 后台网站设置 | — |
 | 未登录隐藏题目列表 | `problem/views/oj.py` ProblemAPI.get 列表分支 | — | 匿名返回「请先登录…」；题目详情不受影响 |
-| OI 排名页用户搜索 + 多选对比 Chips（live11） | 注入 oj.js 的 IIFE（`rank_search.js`，仅 `/oi-rank` 生效） | 无需配置 | 搜索框在「OI 排名」标题右侧；联想按用户名/格言，最多同时选 5 人；选中后用「排名对比」卡片（Chips + 柱状图 + 明细表）替换原图表/表格/分页**显示**——原 Vue/ECharts DOM 保留不动，清除全部即还原；数据来自公开接口 `/api/user_rank/?rule=oi`；ACM 排名页及其他页面不受影响 |
+| OI 排名页用户搜索 + 多选对比 Chips（live11；live12 增强） | 注入 oj.js 的 IIFE（`rank_search.js`，仅 `/oi-rank` 生效） | 无需配置 | 搜索框在「OI 排名」标题右侧；联想按用户名/格言，最多同时选 5 人；选中后用「排名对比」卡片（Chips + 柱状图 + 明细表）替换原图表/表格/分页**显示**——原 Vue/ECharts DOM 保留不动，清除全部即还原；数据来自公开接口 `/api/user_rank/?rule=oi`；ACM 排名页及其他页面不受影响。live12 起：点选条目后下拉保持打开可连续多选；已选条目仅主体变灰（`.brs-disabled` 只作用于直接子元素），管理员的周反馈按钮保持可点 |
+| 学员周反馈下载（`rank_feedback.js`，仅管理员；live12 起含搜索下拉条目） | 注入 oj.js 的 IIFE + 后端 `weekly/views.py` 的 `GET /api/weekly/report?username=&days=7` | 仅管理员（前端 `admin_type` 非 Regular User；后端 `@admin_role_required`，匿名返回 `permission-denied`） | 排名表格用户名右侧、OI 排名页搜索下拉每条用户右侧显示「📥周反馈」按钮；点击请求接口生成自包含 HTML 并下载 `<用户名>-一周学习反馈.html`，不会把用户加入对比（按钮 mousedown/click 均阻止冒泡）；周报口径：近 N 天（默认 7，上限 31）提交按 20 分钟间隔聚类估算学习时长；对比卡片明细表暂无该按钮 |
 
 ### 金币系统细节
 - 字段：`UserProfile.coin`（表 `user_profile`；User 表名是 `user`），迁移 `account/migrations/0013_userprofile_coin.py`。
@@ -103,8 +104,9 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 4. **改前端后**：确保文件名加了新后缀且 index.html 引用同步，否则浏览器用缓存旧包。用户侧仍需偶尔 Ctrl+Shift+R。
 5. **内存**：实测约 4G + 4G swap（旧记录 1.6G 已过时，2026-12-31 free 核实）；8 人并发做题没问题，几十人同时提交判题会排队（CPU 瓶颈）。
 6. **排名接口分页上限**：`GET /api/user_rank/?offset=&limit=&rule=oi|acm` 走 `utils/api/api.py` 的 `paginate_data`，`limit > 250` 会被静默重置为 10；要拉全量请用 `limit=250` 循环分页（`rank_search.js` 即如此实现）。
-7. **前端模块链**：`/root/oj/acstyle_staging/*.js` 为模块源码；按 `/root/oj/build_live11.py`（新版本复制改 OUT/OJ_NEW/MODULES）拼进 `/root/oj/live11work/`，再 `_zip_live11.py` 生成 `/root/bdcode/dist.zip`；`/root/oj/newdist.zip` 是洁净基线，不要改。
+7. **前端模块链**：`/root/oj/acstyle_staging/*.js` 为模块源码；按 `/root/oj/build_live12.py`（新版本复制改 OUT/OJ_NEW/MODULES）拼进 `/root/oj/live12work/`，再 `_zip_live12.py` 生成 `/root/bdcode/dist.zip`；`/root/oj/newdist.zip` 是洁净基线，不要改。
 8. **Docker 构建 / apk 源**：`Dockerfile` 已固定 `python:3.12-alpine3.25`（不要改回浮动标签 `python:3.12-alpine`）。Alpine 3.25 的 `/etc/apk/repositories` 是 `https://cdn.alpinelinux.org/v3.25/{main,community}`（**没有 `/alpine/` 前缀**），旧版（如 alpine:3.19）是 `dl-cdn.alpinelinux.org/alpine/...`。Dockerfile 用 `sed -i -E 's#https?://(dl-cdn|cdn)\.alpinelinux\.org/(alpine/)?#https://mirrors.aliyun.com/alpine/#g'` 统一换到阿里云镜像；若只替换 `dl-cdn` 主机，Alpine 3.25 会直连 Fastly 卡死构建。完整重建（含 apk 编译依赖 + pip）约 12 分钟属正常。
+9. **OI 排名搜索下拉事件**：`.brs-drop` 的 mousedown 必须 `e.preventDefault(); e.stopPropagation()`——点选条目会 `renderDrop()` 替换 innerHTML 使 mousedown 目标脱离文档，document 的 outside-click 判定 `drop.contains(t)` 为 false 会把下拉误关。向条目内新增可点元素（如周反馈按钮）时，按钮自身 mousedown/click 也要 `stopPropagation()`，否则会被条目级点击当作“选中对比”。
 
 ---
 
@@ -126,14 +128,14 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 
 ---
 
-## 9. 当前版本快照（2026-12-31）
+## 9. 当前版本快照（2027-01-01）
 
 | 项 | 值 |
 | --- | --- |
-| 最新功能 commit | `b4e3bcf`（live11：OI 排名页用户搜索 + 多选对比） |
-| 最新 commit | `b4db75e`（Dockerfile：兼容 Alpine 3.25 的 apk 源替换 + 固定 `python:3.12-alpine3.25`） |
+| 最新功能 commit | `78c2c64`（live12：OI 排名搜索下拉条目显示管理员周反馈按钮 + 点选后下拉保持打开） |
+| 最新 commit | `78c2c64` |
 | 基础镜像 | `python:3.12-alpine3.25`（Alpine 3.25；勿改回浮动标签 `python:3.12-alpine`，见 §7.8） |
-| 主包 | `oj.e987d7098a34d82f90df.live11.js`（= 洁净基线 newdist.zip + 17 个模块，构建脚本 `/root/oj/build_live11.py`） |
+| 主包 | `oj.e987d7098a34d82f90df.live12.js`（= 洁净基线 newdist.zip + 17 个模块，构建脚本 `/root/oj/build_live12.py`） |
 | 管理包 | `admin.9b2cb5127e37688aebe0.js`（独立，不含 oj 定制模块） |
 | judge 容器 | 2（oj-judge, oj-judge2） |
 | 金币配置 | 启用=是；主文案=恭喜通过；副标题=AC全部测试点 |
