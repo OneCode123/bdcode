@@ -104,6 +104,7 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 5. **内存**：实测约 4G + 4G swap（旧记录 1.6G 已过时，2026-12-31 free 核实）；8 人并发做题没问题，几十人同时提交判题会排队（CPU 瓶颈）。
 6. **排名接口分页上限**：`GET /api/user_rank/?offset=&limit=&rule=oi|acm` 走 `utils/api/api.py` 的 `paginate_data`，`limit > 250` 会被静默重置为 10；要拉全量请用 `limit=250` 循环分页（`rank_search.js` 即如此实现）。
 7. **前端模块链**：`/root/oj/acstyle_staging/*.js` 为模块源码；按 `/root/oj/build_live11.py`（新版本复制改 OUT/OJ_NEW/MODULES）拼进 `/root/oj/live11work/`，再 `_zip_live11.py` 生成 `/root/bdcode/dist.zip`；`/root/oj/newdist.zip` 是洁净基线，不要改。
+8. **Docker 构建 / apk 源**：`Dockerfile` 已固定 `python:3.12-alpine3.25`（不要改回浮动标签 `python:3.12-alpine`）。Alpine 3.25 的 `/etc/apk/repositories` 是 `https://cdn.alpinelinux.org/v3.25/{main,community}`（**没有 `/alpine/` 前缀**），旧版（如 alpine:3.19）是 `dl-cdn.alpinelinux.org/alpine/...`。Dockerfile 用 `sed -i -E 's#https?://(dl-cdn|cdn)\.alpinelinux\.org/(alpine/)?#https://mirrors.aliyun.com/alpine/#g'` 统一换到阿里云镜像；若只替换 `dl-cdn` 主机，Alpine 3.25 会直连 Fastly 卡死构建。完整重建（含 apk 编译依赖 + pip）约 12 分钟属正常。
 
 ---
 
@@ -130,6 +131,8 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 | 项 | 值 |
 | --- | --- |
 | 最新功能 commit | `b4e3bcf`（live11：OI 排名页用户搜索 + 多选对比） |
+| 最新 commit | `b4db75e`（Dockerfile：兼容 Alpine 3.25 的 apk 源替换 + 固定 `python:3.12-alpine3.25`） |
+| 基础镜像 | `python:3.12-alpine3.25`（Alpine 3.25；勿改回浮动标签 `python:3.12-alpine`，见 §7.8） |
 | 主包 | `oj.e987d7098a34d82f90df.live11.js`（= 洁净基线 newdist.zip + 17 个模块，构建脚本 `/root/oj/build_live11.py`） |
 | 管理包 | `admin.9b2cb5127e37688aebe0.js`（独立，不含 oj 定制模块） |
 | judge 容器 | 2（oj-judge, oj-judge2） |
