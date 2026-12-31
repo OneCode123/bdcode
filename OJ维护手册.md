@@ -76,6 +76,7 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 | 登录弹窗 iMessage 气球 | 注入 oj.js 的 IIFE | — | 检测含密码框的可见 `.ivu-modal-wrap`；该 fork 登录是弹窗无 /login 路由 |
 | 金币系统 | 见下 | 后台网站设置 | — |
 | 未登录隐藏题目列表 | `problem/views/oj.py` ProblemAPI.get 列表分支 | — | 匿名返回「请先登录…」；题目详情不受影响 |
+| OI 排名页用户搜索 + 多选对比 Chips（live11） | 注入 oj.js 的 IIFE（`rank_search.js`，仅 `/oi-rank` 生效） | 无需配置 | 搜索框在「OI 排名」标题右侧；联想按用户名/格言，最多同时选 5 人；选中后用「排名对比」卡片（Chips + 柱状图 + 明细表）替换原图表/表格/分页**显示**——原 Vue/ECharts DOM 保留不动，清除全部即还原；数据来自公开接口 `/api/user_rank/?rule=oi`；ACM 排名页及其他页面不受影响 |
 
 ### 金币系统细节
 - 字段：`UserProfile.coin`（表 `user_profile`；User 表名是 `user`），迁移 `account/migrations/0013_userprofile_coin.py`。
@@ -101,6 +102,8 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 3. **迁移来的历史提交** `submission.info` 可能为空 `{}`（无逐测试点数据）→ 这类老提交点「查看错误样例」提示无数据，属正常；新判的提交才有 info。
 4. **改前端后**：确保文件名加了新后缀且 index.html 引用同步，否则浏览器用缓存旧包。用户侧仍需偶尔 Ctrl+Shift+R。
 5. **内存**：实测约 4G + 4G swap（旧记录 1.6G 已过时，2026-12-31 free 核实）；8 人并发做题没问题，几十人同时提交判题会排队（CPU 瓶颈）。
+6. **排名接口分页上限**：`GET /api/user_rank/?offset=&limit=&rule=oi|acm` 走 `utils/api/api.py` 的 `paginate_data`，`limit > 250` 会被静默重置为 10；要拉全量请用 `limit=250` 循环分页（`rank_search.js` 即如此实现）。
+7. **前端模块链**：`/root/oj/acstyle_staging/*.js` 为模块源码；按 `/root/oj/build_live11.py`（新版本复制改 OUT/OJ_NEW/MODULES）拼进 `/root/oj/live11work/`，再 `_zip_live11.py` 生成 `/root/bdcode/dist.zip`；`/root/oj/newdist.zip` 是洁净基线，不要改。
 
 ---
 
@@ -122,13 +125,13 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 
 ---
 
-## 9. 当前版本快照（2026-12-04）
+## 9. 当前版本快照（2026-12-31）
 
 | 项 | 值 |
 | --- | --- |
-| 最新 commit | `f0196a1` |
-| 主包 | `oj.538b80c5d17227ef7fe2.flag29.js` |
-| 管理包 | `admin.d2848f19d8cdc662cfef.fw2.js` |
+| 最新功能 commit | `b4e3bcf`（live11：OI 排名页用户搜索 + 多选对比） |
+| 主包 | `oj.e987d7098a34d82f90df.live11.js`（= 洁净基线 newdist.zip + 17 个模块，构建脚本 `/root/oj/build_live11.py`） |
+| 管理包 | `admin.9b2cb5127e37688aebe0.js`（独立，不含 oj 定制模块） |
 | judge 容器 | 2（oj-judge, oj-judge2） |
 | 金币配置 | 启用=是；主文案=恭喜通过；副标题=AC全部测试点 |
 
