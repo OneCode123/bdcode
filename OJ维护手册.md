@@ -11,7 +11,7 @@
 | --- | --- |
 | 站点 | https://bdcode.top/ （Let's Encrypt 正式证书、自动续期，见 §11；浏览器无告警） |
 | 管理后台 | https://bdcode.top/admin/ |
-| 服务器 SSH | root / （密码见密码管理器）。已配置免密密钥 `workbuddy@bdcode-oj`：本地私钥 `~/.ssh/id_ed25519_bdcode`，服务器公钥在 `/root/.ssh/authorized_keys`，删除该行即可撤销授权 |
+| 服务器 SSH | root，**仅密钥登录**（`PasswordAuthentication no`、`PermitRootLogin prohibit-password`，2026-12-31 起生效，配置见 `/etc/ssh/sshd_config.d/99-hardening.conf`）。委托密钥 `workbuddy@bdcode-oj`：本地私钥 `~/.ssh/id_ed25519_bdcode`，服务器公钥在 `/root/.ssh/authorized_keys`，删除该行即可撤销授权 |
 | GitHub 仓库 | git@github.com:OneCode123/bdcode.git（服务器已配 Deploy Key，可自动 push） |
 
 ⚠️ 迁移旧数据后，管理员登录已改用**旧 OJ 账号**，原 root/rootroot 被覆盖。
@@ -139,7 +139,7 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 - [ ] 编译失败(CE)/判题中页面隐藏「查看错误样例」按钮（目前点了会提示无数据）。
 - [x] ~~数据库定时备份~~ → 2026-12-31 已建立自动备份体系（见 §12）。
 - [ ] **异地备份**：当前备份与数据在同一块磁盘，防误删/库损坏但不防磁盘故障。建议接阿里云 OSS 或开通 ECS 自动快照（控制台操作）。
-- [ ] **SSH 加固**：密钥已配（2026-12-31）；密码登录仍开启且日志可见爆破扫描，待决策：装 fail2ban 或关闭密码登录。
+- [x] **SSH 加固**：2026-12-31 完成——关闭密码登录（drop-in `/etc/ssh/sshd_config.d/99-hardening.conf`：`PasswordAuthentication no` / `PermitRootLogin prohibit-password`），仅允许密钥登录；已实测密钥可登、密码被拒。
 - [ ] **页脚悬挂 ICP 备案号**：备案已通过，在后台→网站设置→页脚 HTML 末尾加备案号链接（模板见 §11）。
 - [ ] 磁盘使用 77%（29G/40G）：关注 `data/backend/log`（166M）与日志增长；构建缓存已清 767MB。
 - [ ] 如需 >8 人并发考试：升 CPU/内存 或加 judge（需配套升 CPU）。
