@@ -158,7 +158,7 @@
     badge.innerHTML = '<span class="ac-cb-ico">' + COIN_ICON_SVG + '</span>'
       + '<span class="ac-cb-num"><span class="ac-cb-val">--</span></span>'
       + '<span class="ac-cb-delta" aria-hidden="true"></span>'
-      + '<span class="ac-cb-tip" aria-hidden="true">金币：AC 新题 +10 · 查看错误样例 -10</span>';
+      + '<span class="ac-cb-tip" aria-hidden="true">金币：AC 新题 +5 · 查看错误样例 -10</span>';
     return badge;
   }
   function flashCoinDelta(kind, text) {
