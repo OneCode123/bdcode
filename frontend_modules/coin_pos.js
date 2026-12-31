@@ -8,17 +8,13 @@
   pre.textContent = [
     '#oj-theme-trigger:not(.oj-theme-moved){visibility:hidden!important}',
     '.drop-menu{display:flex;align-items:center;justify-content:flex-end;width:auto;height:100%;white-space:nowrap}',
-    '.drop-menu .oj-coin-moved{display:inline-flex;align-items:center;height:auto;padding:0 16px 0 0;border:none!important;white-space:nowrap}',
+    '.drop-menu .oj-coin-moved{display:inline-flex;align-items:center;border:none!important;white-space:nowrap}',
     '.drop-menu .oj-theme-moved{display:inline-flex;align-items:center;gap:4px;width:auto;height:auto;padding:0 16px 0 0;white-space:nowrap}'
   ].join('\n');
   document.head.appendChild(pre);
 
   function findCoin() {
-    var items = document.querySelectorAll('.ivu-menu-item');
-    for (var i = 0; i < items.length; i++) {
-      if ((items[i].textContent || '').indexOf('🪙') >= 0) return items[i];
-    }
-    return null;
+    return document.getElementById('ac-coin-badge');
   }
 
   function ensure() {
@@ -39,8 +35,8 @@
       var old = drop.querySelector('.oj-coin-moved');
       if (old && old !== coin) old.remove();
       coin.classList.add('oj-coin-moved');
-      coin.style.cssText = 'display:inline-flex;align-items:center;height:auto;padding:0 16px 0 0;'
-        + 'border:none!important;font-size:14px;color:#5a6b82;cursor:default;white-space:nowrap';
+      // Layout only: visuals (height/padding/margin/colors) are owned by #ac-coin-badge CSS in coin_badge.js
+      coin.style.cssText = 'display:inline-flex;align-items:center;border:none!important;cursor:default;white-space:nowrap';
       drop.insertBefore(coin, drop.firstChild);
     }
 

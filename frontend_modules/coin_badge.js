@@ -87,8 +87,59 @@
     else if (bActive) { bActive = false; if (bStop) { try { bStop(); } catch (e) {} } bStop = null; if (bCanvas && bCanvas.parentNode) bCanvas.parentNode.removeChild(bCanvas); bCanvas = null; }
   }
 
-  // ---- coin badge + spend-coins reveal ----
-  var coinAt = 0, coinVal = null;
+  // ---- coin badge (新拟态余额窗) + spend-coins reveal ----
+  // Visual spec is the "新拟态余额窗" design (coin-badge-demos v7). All rules are scoped under
+  // #ac-coin-badge; coin_pos.js only handles moving the badge into .drop-menu.
+  // The site's theme.js / home_relief.js force nav-item height, line-height, color, font-weight and
+  // every span's color/weight with !important, so the rules below win via #header #ac-coin-badge
+  // specificity plus !important on exactly those properties.
+  var COIN_ICON_SVG = '<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">'
+    + '<defs><linearGradient id="acCbCoinGrad" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" stop-color="#ffe99e"/><stop offset=".5" stop-color="#ffc23c"/><stop offset="1" stop-color="#e88f00"/>'
+    + '</linearGradient></defs>'
+    + '<circle cx="12" cy="12" r="9.6" fill="url(#acCbCoinGrad)"/>'
+    + '<circle cx="12" cy="12" r="9.6" fill="none" stroke="#c97a00" stroke-width=".9" opacity=".45"/>'
+    + '<circle cx="12" cy="12" r="6.4" fill="none" stroke="#b26e00" stroke-width="1.1" opacity=".35"/>'
+    + '<path d="M12 8.2l1.15 2.45 2.7.36-2 1.88.52 2.66L12 14.2l-2.37 1.35.52-2.66-2-1.88 2.7-.36z" fill="#fffbe8" stroke="#c97a00" stroke-width=".45" stroke-linejoin="round"/>'
+    + '</svg>';
+  var COIN_CSS = [
+    '#header #ac-coin-badge,#ac-coin-badge{position:relative;display:inline-flex;align-items:center;cursor:default;-webkit-user-select:none;user-select:none;white-space:nowrap;font-variant-numeric:tabular-nums;line-height:1!important;box-sizing:border-box;height:34px!important;padding:0 15px 0 8px;margin:0 16px 0 0;border-radius:999px;gap:7px;background:#e4e9f2;box-shadow:inset 3px 3px 6px #c5cddc,inset -3px -3px 6px #ffffff;color:#3c4763!important;font-size:14.5px;font-weight:800!important;letter-spacing:.2px;text-shadow:0 1px 0 rgba(255,255,255,.85);transition:box-shadow .2s ease}',
+    '#ac-coin-badge .ac-cb-ico{display:inline-flex;width:21px;height:21px;flex:none;filter:drop-shadow(0 1px 1.5px rgba(160,105,10,.4));transition:transform .25s ease}',
+    '#ac-coin-badge .ac-cb-num,#ac-coin-badge .ac-cb-val{display:inline-block;color:inherit!important;font-weight:inherit!important}',
+    '#ac-coin-badge .ac-cb-num{transform-origin:center}',
+    '#ac-coin-badge .ac-cb-delta{position:absolute;left:50%;top:-6px;font-size:12px;font-weight:800!important;color:inherit!important;opacity:0;pointer-events:none;z-index:5;white-space:nowrap}',
+    '#ac-coin-badge.is-gain .ac-cb-delta,#ac-coin-badge.is-spend .ac-cb-delta{animation:acCbDeltaFloat .95s cubic-bezier(.2,.7,.3,1) forwards}',
+    '#ac-coin-badge.is-gain .ac-cb-num,#ac-coin-badge.is-spend .ac-cb-num{animation:acCbNumBump .45s ease}',
+    '@keyframes acCbDeltaFloat{0%{opacity:0;transform:translate(-50%,6px) scale(.8)}18%{opacity:1;transform:translate(-50%,-8px) scale(1)}70%{opacity:1;transform:translate(-50%,-18px) scale(1)}100%{opacity:0;transform:translate(-50%,-24px) scale(.95)}}',
+    '@keyframes acCbNumBump{0%{transform:scale(1)}35%{transform:scale(1.14)}100%{transform:scale(1)}}',
+    '#header #ac-coin-badge:hover,#header #ac-coin-badge.is-hover,#ac-coin-badge:hover,#ac-coin-badge.is-hover{box-shadow:inset 2px 2px 5px #c8d0de,inset -2px -2px 5px #ffffff,0 0 0 2px rgba(240,165,30,.35)}',
+    '#ac-coin-badge:hover .ac-cb-ico,#ac-coin-badge.is-hover .ac-cb-ico{transform:rotate(-10deg) scale(1.08)}',
+    '#ac-coin-badge.is-gain .ac-cb-ico{animation:acCbFlip .8s ease}',
+    '@keyframes acCbFlip{0%{transform:rotateY(0)}55%{transform:rotateY(360deg) scale(1.12)}100%{transform:rotateY(360deg)}}',
+    '#ac-coin-badge.is-gain{animation:acCbGlow .85s ease}',
+    '@keyframes acCbGlow{0%{box-shadow:inset 3px 3px 6px #c5cddc,inset -3px -3px 6px #fff}35%{box-shadow:inset 3px 3px 6px #c5cddc,inset -3px -3px 6px #fff,inset 0 0 10px 1px rgba(250,180,60,.55),0 0 10px rgba(250,180,60,.35)}100%{box-shadow:inset 3px 3px 6px #c5cddc,inset -3px -3px 6px #fff}}',
+    '#ac-coin-badge[data-state="loading"] .ac-cb-ico{animation:acCbPulse 1s ease-in-out infinite}',
+    '@keyframes acCbPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.86);opacity:.55}}',
+    '#ac-coin-badge[data-state="loading"] .ac-cb-num{animation:acCbBlink 1s ease-in-out infinite}',
+    '@keyframes acCbBlink{0%,100%{opacity:1}50%{opacity:.45}}',
+    '#ac-coin-badge.is-gain .ac-cb-delta{color:#16a34a!important;text-shadow:0 1px 0 #fff}',
+    '#ac-coin-badge.is-spend .ac-cb-delta{color:#dc2626!important;text-shadow:0 1px 0 #fff}',
+    '#header #ac-coin-badge.is-zero,#ac-coin-badge.is-zero{color:#98a2b6!important;text-shadow:0 1px 0 rgba(255,255,255,.55)}',
+    '#ac-coin-badge.is-zero .ac-cb-ico{filter:grayscale(.8) opacity(.65) drop-shadow(0 1px 1px rgba(110,120,140,.3))}',
+    '#ac-coin-badge .ac-cb-tip{position:absolute;top:calc(100% + 9px);left:50%;transform:translate(-50%,-4px);background:#1f2737;color:#fff!important;font-size:11.5px;font-weight:600!important;line-height:1;padding:7px 10px;border-radius:8px;white-space:nowrap;opacity:0;visibility:hidden;transition:opacity .16s,transform .16s;pointer-events:none;z-index:60;box-shadow:0 6px 18px rgba(15,23,42,.25);letter-spacing:.2px;text-shadow:none}',
+    '#ac-coin-badge .ac-cb-tip::before{content:"";position:absolute;left:50%;top:-4px;margin-left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid #1f2737}',
+    '#ac-coin-badge:hover .ac-cb-tip{opacity:1;visibility:visible;transform:translate(-50%,0)}'
+  ].join('\n');
+  function ensureCoinStyle() {
+    if (document.getElementById("ac-coin-style")) return;
+    var st = document.createElement("style");
+    st.id = "ac-coin-style";
+    st.textContent = COIN_CSS;
+    (document.head || document.documentElement).appendChild(st);
+  }
+  ensureCoinStyle();
+
+  var coinAt = 0, coinVal = null, coinShown = null, coinDeltaTimer = null;
   function csrf() { var m = document.cookie.match(/csrftoken=([^;]+)/); return m ? m[1] : ""; }
   function isAuthed() { try { return localStorage.getItem("authed") === "true"; } catch (e) { return false; } }
   function fetchCoin(force, cb) {
@@ -97,21 +148,74 @@
       var d = (res && res.data) || {}; coinVal = (d.coin != null ? d.coin : 0); coinAt = Date.now(); if (cb) cb(coinVal);
     }).catch(function () { if (cb) cb(coinVal); });
   }
+  function buildCoinBadge() {
+    var badge = document.createElement("div");
+    badge.id = "ac-coin-badge";
+    badge.className = "ivu-menu-item";
+    badge.setAttribute("role", "status");
+    badge.setAttribute("aria-label", "金币余额");
+    badge.setAttribute("data-state", "loading");
+    badge.innerHTML = '<span class="ac-cb-ico">' + COIN_ICON_SVG + '</span>'
+      + '<span class="ac-cb-num"><span class="ac-cb-val">--</span></span>'
+      + '<span class="ac-cb-delta" aria-hidden="true"></span>'
+      + '<span class="ac-cb-tip" aria-hidden="true">金币：AC 新题 +10 · 查看错误样例 -10</span>';
+    return badge;
+  }
+  function flashCoinDelta(kind, text) {
+    var badge = document.getElementById("ac-coin-badge");
+    if (!badge) return;
+    var delta = badge.querySelector(".ac-cb-delta");
+    if (!delta) return;
+    if (coinDeltaTimer) { clearTimeout(coinDeltaTimer); coinDeltaTimer = null; }
+    badge.classList.remove("is-gain", "is-spend");
+    void badge.offsetWidth; // restart the float animation on back-to-back changes
+    delta.textContent = text;
+    badge.classList.add(kind === "gain" ? "is-gain" : "is-spend");
+    coinDeltaTimer = setTimeout(function () {
+      coinDeltaTimer = null;
+      var b = document.getElementById("ac-coin-badge");
+      if (b) b.classList.remove("is-gain", "is-spend");
+    }, 1100);
+  }
+  function renderCoin(v) {
+    var badge = document.getElementById("ac-coin-badge");
+    if (!badge) return;
+    var valEl = badge.querySelector(".ac-cb-val");
+    if (!valEl) return;
+    var prev = coinShown;
+    if (v == null || isNaN(v)) {
+      // fetch failed before any value was cached: stop the loading animation, keep the "?" hint
+      var fallback = prev == null ? "?" : String(prev);
+      if (valEl.textContent !== fallback) valEl.textContent = fallback;
+      if (badge.getAttribute("data-state") !== "idle") badge.setAttribute("data-state", "idle");
+      return;
+    }
+    var n = Number(v);
+    coinShown = n;
+    var s = String(n);
+    if (valEl.textContent !== s) valEl.textContent = s;
+    if (badge.getAttribute("data-state") !== "idle") badge.setAttribute("data-state", "idle");
+    badge.classList.toggle("is-zero", n === 0);
+    if (prev != null && n !== prev) {
+      var diff = n - prev;
+      flashCoinDelta(diff > 0 ? "gain" : "spend", (diff > 0 ? "+" : "-") + Math.abs(diff));
+    }
+  }
   function updateCoinBadge(force) {
     var menu = document.querySelector(".oj-menu");
     var dd = menu && menu.querySelector(".ivu-dropdown");
     var badge = document.getElementById("ac-coin-badge");
-    if (!isAuthed()) { if (badge) badge.remove(); return; }
+    if (!isAuthed()) {
+      if (badge) badge.remove();
+      coinAt = 0; coinVal = null; coinShown = null;
+      return;
+    }
     if (!menu || !dd) return;
     if (!badge) {
-      badge = document.createElement("div");
-      badge.id = "ac-coin-badge";
-      badge.className = "ivu-menu-item";
-      badge.style.cssText = "color:#ff9f0a;font-weight:700;cursor:default;letter-spacing:.5px;";
-      badge.textContent = "\ud83e\ude99 --";
+      badge = buildCoinBadge();
       menu.insertBefore(badge, dd);
     }
-    fetchCoin(force, function (v) { if (badge) badge.textContent = "\ud83e\ude99 " + (v == null ? "?" : v); });
+    fetchCoin(force, function (v) { renderCoin(v); });
   }
   function esc(s) { return (s == null ? "" : String(s)).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
   function simpleModal(title, bodyHtml) {
