@@ -81,10 +81,10 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 
 ### 金币系统细节
 - 字段：`UserProfile.coin`（表 `user_profile`；User 表名是 `user`），迁移 `account/migrations/0013_userprofile_coin.py`。
-- **AC 新题 +10**：`judge/dispatcher.py` 的 `_maybe_award_coin()`，仅非比赛、非重判、首次 AC 该题。
+- **AC 新题 +5**：`judge/dispatcher.py` 的 `_maybe_award_coin()`，仅非比赛、非重判、首次 AC 该题。2026-12-28 `acc6930` 已把奖励由 +10 调为 +5；2027-01-01 live14（`a61bdfb`）把前端气泡提示同步改为 +5（此前提示仍写 +10）。
 - **消耗 10 金币看一个错误测试点**：`POST /api/reveal_testcase/ {submission_id}`。校验：登录+本人+非比赛+未通过+金币≥10；从 `submission.info["data"]` 找首个失败点 → 读 `TEST_CASE_DIR/<problem.test_case_id>/info` 取 input/output 文件名 → 返回输入+期望输出并扣币。前端在**非比赛提交详情页**（`#status`）注入按钮「消耗 10 金币查看错误测试样例」。
 - **管理员加减金币**：`POST /api/admin/coin/ {user_id, coin|delta}`（超管）；后台「用户管理」有「金币」可编辑列（补丁 admin.js）。
-- **导航条金币徽章（live13 新拟态余额窗）**：`coin_badge.js` 注入 `<style id="ac-coin-style">`（所有规则以 `#ac-coin-badge` 为前缀）并构建 `#ac-coin-badge.ivu-menu-item`：`.ac-cb-ico`（渐变金币 SVG）→ `.ac-cb-num > .ac-cb-val`（余额数字）→ `.ac-cb-delta`（±N 浮动差值）→ `.ac-cb-tip`（悬停气泡「金币：AC 新题 +10 · 查看错误样例 -10」）。状态：`data-state="loading"`（acCbPulse/acCbBlink 加载动画，初始 `--`）→ `idle`；`is-gain`（+N 绿色、金币翻转 acCbFlip、内发光 acCbGlow、数字弹跳）、`is-spend`（-N 红色）、`is-zero`（0 金币整体灰化）。规则：未登录/退出登录自动移除；`/api/coin/` 15s 缓存，到期自动刷新并触发 ±N 动效；悬停显示琥珀光环 + 气泡；与 `reveal` 扣币联动（查看样例扣币后 `updateCoinBadge(true)` 立即刷新）。`coin_pos.js` 的 `findCoin()` 按 `#ac-coin-badge` 查找，只负责把徽章与特效按钮搬进 `.drop-menu`（不再写字号/颜色/内边距），视觉全部由 `#ac-coin-badge` CSS 管理；特效面板 `theme.js` 的 `placeTrigger()` 同样按 `#ac-coin-badge` 定位。⚠️ 样式里的 `#header #ac-coin-badge` 与定向 `!important` 是为了压过站点全局 `!important`，见 §7.10，勿随意删。
+- **导航条金币徽章（live13 新拟态余额窗）**：`coin_badge.js` 注入 `<style id="ac-coin-style">`（所有规则以 `#ac-coin-badge` 为前缀）并构建 `#ac-coin-badge.ivu-menu-item`：`.ac-cb-ico`（渐变金币 SVG）→ `.ac-cb-num > .ac-cb-val`（余额数字）→ `.ac-cb-delta`（±N 浮动差值）→ `.ac-cb-tip`（悬停气泡「金币：AC 新题 +5 · 查看错误样例 -10」）。状态：`data-state="loading"`（acCbPulse/acCbBlink 加载动画，初始 `--`）→ `idle`；`is-gain`（+N 绿色、金币翻转 acCbFlip、内发光 acCbGlow、数字弹跳）、`is-spend`（-N 红色）、`is-zero`（0 金币整体灰化）。规则：未登录/退出登录自动移除；`/api/coin/` 15s 缓存，到期自动刷新并触发 ±N 动效；悬停显示琥珀光环 + 气泡；与 `reveal` 扣币联动（查看样例扣币后 `updateCoinBadge(true)` 立即刷新）。`coin_pos.js` 的 `findCoin()` 按 `#ac-coin-badge` 查找，只负责把徽章与特效按钮搬进 `.drop-menu`（不再写字号/颜色/内边距），视觉全部由 `#ac-coin-badge` CSS 管理；特效面板 `theme.js` 的 `placeTrigger()` 同样按 `#ac-coin-badge` 定位。⚠️ 样式里的 `#header #ac-coin-badge` 与定向 `!important` 是为了压过站点全局 `!important`，见 §7.10，勿随意删。
 - 金币配置项（`options` 表）：`ac_celebrate_text`、`ac_celebrate_subtitle`、`ac_celebrate_show_subtitle`、`ac_celebrate_enabled`。
 
 ---
@@ -105,7 +105,7 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 4. **改前端后**：确保文件名加了新后缀且 index.html 引用同步，否则浏览器用缓存旧包。用户侧仍需偶尔 Ctrl+Shift+R。
 5. **内存**：实测约 4G + 4G swap（旧记录 1.6G 已过时，2026-12-31 free 核实）；8 人并发做题没问题，几十人同时提交判题会排队（CPU 瓶颈）。
 6. **排名接口分页上限**：`GET /api/user_rank/?offset=&limit=&rule=oi|acm` 走 `utils/api/api.py` 的 `paginate_data`，`limit > 250` 会被静默重置为 10；要拉全量请用 `limit=250` 循环分页（`rank_search.js` 即如此实现）。
-7. **前端模块链**：`/root/oj/acstyle_staging/*.js` 为模块源码（共 17 个，按顺序追加到主包）；按 `/root/oj/build_live13.py` 拼进 `/root/oj/live13work/`（内含断言：模块关键字计数，防止漏合/重复），再 `_zip_live13.py` 生成 `/root/bdcode/dist.zip`；下个版本把 `build_live13.py` 复制为 `build_live14.py` 改 `OUT/OJ_NEW`（以及对应 `_zip_live14.py` 的 SRC）。`/root/oj/newdist.zip` 是洁净基线，不要改。**仓库内 `frontend_modules/` 是 staging 模块的源码镜像**（不参与运行），改完 staging 模块要同步覆盖并随 dist.zip 一起提交推送（`live13` 对应 commit `222980f`）。
+7. **前端模块链**：`/root/oj/acstyle_staging/*.js` 为模块源码（共 17 个，按顺序追加到主包）；按 `/root/oj/build_live14.py` 拼进 `/root/oj/live14work/`（内含断言：模块关键字计数，防止漏合/重复；live14 另断言气泡文案含 +5 且无旧 +10），再 `_zip_live14.py` 生成 `/root/bdcode/dist.zip`；下个版本把 `build_live14.py` 复制为 `build_live15.py` 改 `OUT/OJ_NEW`（以及对应 `_zip_live15.py` 的 SRC）。`/root/oj/newdist.zip` 是洁净基线，不要改。**仓库内 `frontend_modules/` 是 staging 模块的源码镜像**（不参与运行），改完 staging 模块要同步覆盖并随 dist.zip 一起提交推送（live14 对应 `a61bdfb`，镜像同步 `1c0256f`）。
 8. **Docker 构建 / apk 源**：`Dockerfile` 已固定 `python:3.12-alpine3.25`（不要改回浮动标签 `python:3.12-alpine`）。Alpine 3.25 的 `/etc/apk/repositories` 是 `https://cdn.alpinelinux.org/v3.25/{main,community}`（**没有 `/alpine/` 前缀**），旧版（如 alpine:3.19）是 `dl-cdn.alpinelinux.org/alpine/...`。Dockerfile 用 `sed -i -E 's#https?://(dl-cdn|cdn)\.alpinelinux\.org/(alpine/)?#https://mirrors.aliyun.com/alpine/#g'` 统一换到阿里云镜像；若只替换 `dl-cdn` 主机，Alpine 3.25 会直连 Fastly 卡死构建。完整重建（含 apk 编译依赖 + pip）约 12 分钟属正常。
 9. **OI 排名搜索下拉事件**：`.brs-drop` 的 mousedown 必须 `e.preventDefault(); e.stopPropagation()`——点选条目会 `renderDrop()` 替换 innerHTML 使 mousedown 目标脱离文档，document 的 outside-click 判定 `drop.contains(t)` 为 false 会把下拉误关。向条目内新增可点元素（如周反馈按钮）时，按钮自身 mousedown/click 也要 `stopPropagation()`，否则会被条目级点击当作“选中对比”。
 10. **导航条全局 `!important` 样式坑**：`theme.js` 注入的 `#oj-bgfx-style` 含 `.ivu-menu-item` 以及 `span:not(...){color:#000!important;font-weight:700!important}`，`home_relief.js` 注入的 `#oj-home-relief-style` 含 `#header .ivu-menu-item{height:48px!important;line-height:48px!important;display:inline-flex!important;...}` 与 `#header .ivu-menu-item{color:#303645!important;font-weight:700}`、`:hover{color:#2d8cf0!important}`。往导航条（`.oj-menu` / `.drop-menu`）加自定义元素时，任何普通声明都会被这些规则压掉（live13 曾因此高度变 48、字色/字重/提示文字颜色全错）。做法：选择器提到 `#header #xxx`（2 个 ID）并在被压的属性上定向 `!important`，状态类（`:hover`、`.is-zero` 等）要写同级别或更高优先级（如 `#header #xxx:hover`），否则会被基础规则反压。验证必须以**真实站点**为准，本地 harness 的简化 CSS 测不出这类冲突。
@@ -135,14 +135,14 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 
 | 项 | 值 |
 | --- | --- |
-| 最新功能 commit | `c4437b3`（live13：导航金币徽章改为新拟态余额窗样式）；样式对抗站点 `!important` 修复 `36e4d52`；`frontend_modules/` 镜像同步 `222980f` |
+| 最新功能 commit | `a61bdfb`（live14：金币气泡提示文案对齐后端 AC 新题 +5）；live13 新拟态余额窗 `c4437b3` + 样式对抗站点 `!important` 修复 `36e4d52`；`frontend_modules/` 镜像同步 `1c0256f`（live14）/ `222980f`（live13） |
 | 最新 commit | 本次手册更新 docs 提交（查看：`git -C /root/bdcode log --oneline -1`） |
 | 基础镜像 | `python:3.12-alpine3.25`（Alpine 3.25；勿改回浮动标签 `python:3.12-alpine`，见 §7.8） |
-| 主包 | `oj.e987d7098a34d82f90df.live13.js`（= 洁净基线 newdist.zip + 17 个模块，构建脚本 `/root/oj/build_live13.py`） |
+| 主包 | `oj.e987d7098a34d82f90df.live14.js`（= 洁净基线 newdist.zip + 17 个模块，构建脚本 `/root/oj/build_live14.py`） |
 | 管理包 | `admin.9b2cb5127e37688aebe0.js`（独立，不含 oj 定制模块） |
 | judge 容器 | 2（oj-judge, oj-judge2） |
 | 金币配置 | 启用=是；主文案=恭喜通过；副标题=AC全部测试点 |
-| 前端回滚备份 | `/root/oj/backups_auto/manual/dist.zip.live12.bak`（live12 的 dist.zip，3442722B）；旧版模块 `/root/oj/acstyle_staging/_bak_coinwin_20270101005935/`（coin_badge.js / coin_pos.js）。回滚：覆盖 dist.zip → commit/push → redeploy |
+| 前端回滚备份 | `/root/oj/backups_auto/manual/dist.zip.live12.bak`（live12 的 dist.zip，3442722B）；live13 包在 git 历史 `02dd715`（回滚 live13：`git -C /root/bdcode show 02dd715:dist.zip > dist.zip`）；旧版模块 `/root/oj/acstyle_staging/_bak_coinwin_20270101005935/`（coin_badge.js / coin_pos.js）。回滚：覆盖 dist.zip → commit/push → redeploy |
 
 ---
 
