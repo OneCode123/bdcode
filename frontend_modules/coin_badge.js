@@ -1,33 +1,10 @@
-/* ===== legacy patch (celebration + coin badge + reveal) ported from base tail ===== */
-;/*AC_FLAG_CELEBRATION*/
-/* AC celebration (cyberpunk fireworks) for OnlineJudge (bdcode).
- * Fires when a submission on the problem page (or a submission-detail page)
- * newly turns Accepted. Renders realistic neon fireworks on a canvas, with a
- * backend-configurable main text ("恭喜通过") and optional subtitle. */
-(function () {
+/* ===== legacy patch (coin badge + reveal + login balloons) — 庆祝特效已源码化到 @oj/utils/acCelebration ===== */
+;(function () {
   if (window.__AC_FLAG_LOADED__) return;
   window.__AC_FLAG_LOADED__ = true;
 
-  var arm = {};           // pageKey -> {t, sawReset} after an explicit submit click
-  var celebratedSub = {}; // detail submission ids already celebrated
-  var celebrating = null; // {mask, until}
-  var cfg = null, cfgAt = 0;
-
-  function pageKey() {
-    var p = location.pathname;
-    var m = p.match(/\/status\/([0-9a-fA-F]{32})/);
-    if (m) return "sub:" + m[1];
-    var pr = p.match(/\/problem\/([0-9A-Za-z_-]+)/);
-    if (pr) return "prob:" + pr[1];
-    var c = p.match(/\/contest\/(\d+)\/(problem|status)\/([0-9a-zA-Z]+)/);
-    if (c) return "ct:" + c[1] + ":" + c[3];
-    return null;
-  }
-
   function isAcRendered() {
     // Detail page (/status/<id>): the OVERALL result is an alert in #status.
-    // success => Accepted; info/warning/error (e.g. 部分正确 PAC) => NOT accepted.
-    // Do NOT trust per-testcase green tags in the results table.
     var al = document.querySelector("#status .ivu-alert");
     if (al) {
       var cl = al.className || "";
@@ -40,150 +17,11 @@
       var tags = st.querySelectorAll(".ivu-tag");
       for (var i = 0; i < tags.length; i++) {
         var c = tags[i].className || "", t = (tags[i].textContent || "").trim();
-        if (c.indexOf("green") >= 0 && (t === "Accepted" || (t.indexOf("\u6b63\u786e") >= 0 && t.indexOf("\u90e8\u5206") < 0))) return true;
+        if (c.indexOf("green") >= 0 && (t === "Accepted" || (t.indexOf("正确") >= 0 && t.indexOf("部分") < 0))) return true;
       }
       return false;
     }
     return false;
-  }
-
-  function getConfig(cb) {
-    if (cfg && Date.now() - cfgAt < 15000) { cb(cfg); return; }
-    try {
-      fetch("/api/website/", { credentials: "same-origin" })
-        .then(function (r) { return r.json(); })
-        .then(function (res) { var d = (res && res.data) || res || {}; cfg = d; cfgAt = Date.now(); cb(d); })
-        .catch(function () { cb(cfg || {}); });
-    } catch (e) { cb(cfg || {}); }
-  }
-
-  function injectStyle() {
-    if (document.getElementById("acfw-style")) return;
-    var css = [
-      ".acfw-mask{position:fixed;inset:0;z-index:2147483000;overflow:hidden;",
-      "background:radial-gradient(ellipse at 50% 30%,rgba(24,6,44,.72),rgba(3,0,10,.92));",
-      "display:flex;align-items:center;justify-content:center;animation:fwFade .35s ease both;",
-      "font-family:'Share Tech Mono','Consolas','PingFang SC','Microsoft YaHei',monospace;}",
-      ".acfw-canvas{position:absolute;inset:0;width:100%;height:100%;}",
-      ".acfw-grid{position:absolute;left:-50%;right:-50%;bottom:-8%;height:55%;",
-      "background-image:linear-gradient(rgba(5,217,232,.28) 1px,transparent 1px),linear-gradient(90deg,rgba(255,42,109,.28) 1px,transparent 1px);",
-      "background-size:46px 46px;transform:perspective(340px) rotateX(66deg);transform-origin:bottom;opacity:.5;animation:fwGrid 3s linear infinite;}",
-      ".acfw-scan{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.22) 2px 3px);mix-blend-mode:overlay;}",
-      ".acfw-close{position:absolute;top:18px;right:24px;width:44px;height:44px;border:1px solid rgba(5,217,232,.7);border-radius:6px;",
-      "background:rgba(5,217,232,.08);color:#7df9ff;font-size:24px;line-height:42px;cursor:pointer;text-shadow:0 0 8px #05d9e8;box-shadow:0 0 12px rgba(5,217,232,.4);z-index:4;}",
-      ".acfw-close:hover{background:rgba(5,217,232,.22);}",
-      ".acfw-text{position:relative;z-index:3;font-weight:800;letter-spacing:.08em;font-size:clamp(44px,10vw,140px);",
-      "color:#fff;text-shadow:0 0 8px #fff,0 0 22px #ff2a6d,0 0 40px #05d9e8;-webkit-text-stroke:1px rgba(5,217,232,.5);",
-      "animation:fwGlitch 2.6s infinite;text-align:center;padding:0 6vw;}",
-      ".acfw-sub{position:relative;z-index:3;color:#7df9ff;letter-spacing:.3em;font-size:clamp(14px,2.4vw,24px);",
-      "text-shadow:0 0 10px #05d9e8;margin-top:2vh;text-align:center;}",
-      "@keyframes fwFade{from{opacity:0}to{opacity:1}}",
-      "@keyframes fwGrid{from{background-position:0 0}to{background-position:0 46px}}",
-      "@keyframes fwGlitch{0%,90%,100%{transform:none;text-shadow:0 0 8px #fff,0 0 22px #ff2a6d,0 0 40px #05d9e8}",
-      "92%{transform:translate(-3px,1px);text-shadow:3px 0 #05d9e8,-3px 0 #ff2a6d}94%{transform:translate(3px,-1px);text-shadow:-3px 0 #05d9e8,3px 0 #ff2a6d}}"
-    ].join("");
-    var s = document.createElement("style");
-    s.id = "acfw-style";
-    s.textContent = css;
-    document.head.appendChild(s);
-  }
-
-  // ---- realistic neon fireworks engine ----
-  function startFireworks(canvas) {
-    var ctx = canvas.getContext("2d"), W, H, raf, alive = true;
-    function size() { W = canvas.width = canvas.clientWidth; H = canvas.height = canvas.clientHeight; }
-    size();
-    window.addEventListener("resize", size);
-    var parts = [], rockets = [], frame = 0, nextLaunch = 0;
-    var palette = [[255, 42, 109], [5, 217, 232], [189, 78, 255], [57, 255, 20], [255, 214, 0], [255, 95, 158], [0, 180, 255], [255, 255, 255]];
-    function rand(a, b) { return a + Math.random() * (b - a); }
-    function pick() { return palette[(Math.random() * palette.length) | 0]; }
-    function launch() {
-      var x = rand(W * 0.12, W * 0.88);
-      rockets.push({ x: x, y: H + 8, ty: rand(H * 0.14, H * 0.46), vy: -rand(10, 14), col: pick() });
-    }
-    function explode(x, y, col) {
-      var n = (rand(90, 160)) | 0;
-      for (var i = 0; i < n; i++) {
-        var a = Math.random() * Math.PI * 2, sp = rand(0.6, 7.5);
-        var c = Math.random() < 0.22 ? [255, 255, 255] : col;
-        parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, decay: rand(0.006, 0.018), col: c, size: rand(1, 2.8), spark: Math.random() < 0.18 });
-      }
-    }
-    function frameLoop() {
-      if (!alive) return;
-      ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = "rgba(6,2,16,0.24)"; ctx.fillRect(0, 0, W, H);
-      ctx.globalCompositeOperation = "lighter";
-      for (var i = rockets.length - 1; i >= 0; i--) {
-        var r = rockets[i]; r.y += r.vy; r.vy += 0.12;
-        ctx.fillStyle = "rgba(" + r.col[0] + "," + r.col[1] + "," + r.col[2] + ",0.95)";
-        ctx.beginPath(); ctx.arc(r.x, r.y, 2.4, 0, 7); ctx.fill();
-        if (r.vy >= -1 || r.y <= r.ty) { explode(r.x, r.y, r.col); rockets.splice(i, 1); }
-      }
-      for (var j = parts.length - 1; j >= 0; j--) {
-        var p = parts[j]; p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.vx *= 0.985; p.vy *= 0.985; p.life -= p.decay;
-        if (p.life <= 0) { parts.splice(j, 1); continue; }
-        var al = p.life; if (p.spark && Math.random() < 0.5) al *= 0.35;
-        ctx.fillStyle = "rgba(" + p.col[0] + "," + p.col[1] + "," + p.col[2] + "," + al + ")";
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 7); ctx.fill();
-      }
-      frame++;
-      if (frame >= nextLaunch) { launch(); nextLaunch = frame + (rand(22, 55) | 0); }
-      raf = requestAnimationFrame(frameLoop);
-    }
-    for (var s = 0; s < 3; s++) launch();
-    frameLoop();
-    return function () { alive = false; cancelAnimationFrame(raf); window.removeEventListener("resize", size); };
-  }
-
-  function show(key, c) {
-    if (c && c.ac_celebrate_enabled === false) return;
-    if (c && c.ac_celebrate_style === "cyber") { try { window.__acCyberShow && window.__acCyberShow(c); } catch (e) {} return; }
-    injectStyle();
-    var text = (c && c.ac_celebrate_text) || "\u606d\u559c\u901a\u8fc7";
-    var sub = (c && c.ac_celebrate_subtitle != null) ? c.ac_celebrate_subtitle : "ACCEPTED \u00b7 \u5168\u90e8\u6d4b\u8bd5\u70b9\u901a\u8fc7";
-    var showSub = !(c && c.ac_celebrate_show_subtitle === false);
-
-    var mask = document.createElement("div");
-    mask.className = "acfw-mask";
-    mask.innerHTML =
-      '<canvas class="acfw-canvas"></canvas>' +
-      '<div class="acfw-grid"></div>' +
-      '<div style="position:relative;z-index:3;text-align:center;">' +
-      '<div class="acfw-text">' + text.replace(/</g, "&lt;") + '</div>' +
-      (showSub ? '<div class="acfw-sub">' + sub.replace(/</g, "&lt;") + '</div>' : '') +
-      '</div>' +
-      '<div class="acfw-scan"></div>' +
-      '<button class="acfw-close">\u00d7</button>';
-
-    var stop = null;
-    function dismiss() {
-      if (stop) { try { stop(); } catch (e) {} }
-      celebrating = null;
-      mask.style.animation = "fwFade .3s ease reverse both";
-      setTimeout(function () { if (mask.parentNode) mask.parentNode.removeChild(mask); }, 300);
-      document.removeEventListener("keydown", onKey);
-    }
-    function onKey(e) { if (e.key === "Escape") dismiss(); }
-    mask.querySelector(".acfw-close").addEventListener("click", dismiss);
-    mask.addEventListener("click", function (e) { if (e.target === mask) dismiss(); });
-    document.addEventListener("keydown", onKey);
-
-    document.body.appendChild(mask);
-    stop = startFireworks(mask.querySelector(".acfw-canvas"));
-    celebrating = { mask: mask, until: Date.now() + 9000 };
-    setTimeout(dismiss, 9000);
-  }
-
-  function fire(key) {
-    if (celebrating) return;
-    celebrating = { mask: null, until: Date.now() + 9000 }; // reserve to avoid double fetch/show
-    getConfig(function (c) {
-      if (c && c.ac_celebrate_enabled === false) { celebrating = null; return; }
-      celebrating = null;
-      show(key, c);
-    });
   }
 
   // ---- iMessage-style balloons on the login dialog ----
@@ -293,72 +131,44 @@
     var detail = location.pathname.match(/\/status\/([0-9a-fA-F]{32})/);
     var contest = /\/contest\//.test(location.pathname);
     var old = document.getElementById("ac-reveal-btn");
-    // Only on a non-contest submission-detail page, when the overall result is NOT accepted.
     if (!detail || contest) { if (old) old.remove(); return; }
     var host = document.getElementById("status");
     if (!host || isAcRendered()) { if (old) old.remove(); return; }
     if (old) return;
     var btn = document.createElement("button");
     btn.id = "ac-reveal-btn";
-    btn.textContent = "\u6d88\u8017 10 \u91d1\u5e01\u67e5\u770b\u9519\u8bef\u6d4b\u8bd5\u6837\u4f8b";
+    btn.textContent = "消耗 10 金币查看错误测试样例";
     btn.style.cssText = "display:block;margin:12px 0 2px;padding:7px 16px;border-radius:8px;border:1px solid #ff9f0a;background:#fff7e6;color:#c26500;cursor:pointer;font-size:13px;font-weight:600;";
     btn.onclick = function () { reveal(detail[1], btn); };
     host.appendChild(btn);
   }
   function reveal(sid, btn) {
-    btn.disabled = true; var t = btn.textContent; btn.textContent = "\u67e5\u770b\u4e2d...";
+    btn.disabled = true; var t = btn.textContent; btn.textContent = "查看中...";
     fetch("/api/reveal_testcase/", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-CSRFToken": csrf() }, body: JSON.stringify({ submission_id: sid }) })
       .then(function (r) { return r.json(); }).then(function (res) {
         btn.disabled = false; btn.textContent = t;
-        if (res && res.error) { simpleModal("\u65e0\u6cd5\u67e5\u770b", esc(res.data || res.error)); return; }
+        if (res && res.error) { simpleModal("无法查看", esc(res.data || res.error)); return; }
         var d = (res && res.data) || {};
-        var html = '<div style="margin-bottom:10px;"><b>\u9519\u8bef\u6d4b\u8bd5\u70b9 #' + esc(d.test_case) + '</b></div>' +
-          '<div style="margin-bottom:8px;"><div style="font-weight:600;margin-bottom:4px;">\u8f93\u5165</div><pre style="background:#f6f8fa;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;">' + esc(d.input) + '</pre></div>' +
-          '<div><div style="font-weight:600;margin-bottom:4px;">\u671f\u671b\u8f93\u51fa</div><pre style="background:#f6f8fa;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;">' + esc(d.expected_output) + '</pre></div>';
-        simpleModal("\u9519\u8bef\u6d4b\u8bd5\u6837\u4f8b", html);
+        var html = '<div style="margin-bottom:10px;"><b>错误测试点 #' + esc(d.test_case) + '</b></div>' +
+          '<div style="margin-bottom:8px;"><div style="font-weight:600;margin-bottom:4px;">输入</div><pre style="background:#f6f8fa;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;">' + esc(d.input) + '</pre></div>' +
+          '<div><div style="font-weight:600;margin-bottom:4px;">期望输出</div><pre style="background:#f6f8fa;padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto;">' + esc(d.expected_output) + '</pre></div>';
+        simpleModal("错误测试样例", html);
         updateCoinBadge(true);
-      }).catch(function (e) { btn.disabled = false; btn.textContent = t; simpleModal("\u8bf7\u6c42\u5931\u8d25", esc(String(e))); });
+      }).catch(function (e) { btn.disabled = false; btn.textContent = t; simpleModal("请求失败", esc(String(e))); });
   }
 
   function check() {
     manageBalloons();
     try { updateCoinBadge(false); } catch (e) {}
     try { manageRevealButton(); } catch (e) {}
-    if (celebrating && celebrating.mask && !document.body.contains(celebrating.mask)) {
-      if (Date.now() > celebrating.until) { celebrating = null; }
-      else { try { document.body.appendChild(celebrating.mask); } catch (e) {} }
-    }
-    var key = pageKey();
-    if (!key) return;
-    var now = isAcRendered();
-    var a = arm[key];
-    if (a) {
-      if (!now) { a.sawReset = true; }
-      else if (a.sawReset || (Date.now() - a.t > 1500)) { delete arm[key]; fire(key); return; }
-    }
-    // NOTE: do NOT celebrate merely by viewing a submission detail page.
-    // Celebration only fires via `arm` (i.e., right after the user submits on the problem page).
   }
 
-  document.addEventListener("click", function (e) {
-    var el = e.target;
-    for (var d = 0; d < 4 && el; d++) {
-      if (el.tagName === "BUTTON" && (el.textContent || "").trim() === "\u63d0\u4ea4") {
-        var k = pageKey(); if (k) arm[k] = { t: Date.now(), sawReset: false };
-        break;
-      }
-      el = el.parentElement;
-    }
-  }, true);
-
-  // coalesce check() so bursts of DOM mutations don't run it thousands of times/sec
   var _sched = false;
   function schedule() {
     if (_sched) return;
     _sched = true;
     setTimeout(function () { _sched = false; try { check(); } catch (e) {} }, 200);
   }
-
   var mo = new MutationObserver(schedule);
   function start() {
     if (!document.body) { setTimeout(start, 200); return; }
@@ -372,5 +182,3 @@
   history.replaceState = function () { _replace.apply(this, arguments); schedule(); };
   start();
 })();
-
-;

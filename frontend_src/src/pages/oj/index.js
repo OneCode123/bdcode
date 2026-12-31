@@ -20,6 +20,9 @@ import highlight from '@/plugins/highlight'
 import katex from '@/plugins/katex'
 import filters from '@/utils/filters.js'
 
+// AC 庆祝特效：注册 window.__acCyberShow 桥接（供题单通关等遗留注入模块调用）
+import '@oj/utils/acCelebration'
+
 import ECharts from 'vue-echarts/components/ECharts.vue'
 import 'echarts/lib/chart/bar'
 import 'echarts/lib/chart/line'

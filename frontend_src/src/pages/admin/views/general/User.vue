@@ -41,6 +41,13 @@
 
         <el-table-column prop="real_name" label="Real Name"></el-table-column>
 
+        <el-table-column label="金币" width="180">
+          <template slot-scope="scope">
+            <el-input size="mini" type="number" v-model="scope.row.coin"></el-input>
+            <el-button size="mini" type="primary" style="margin-left:6px" @click="setCoin(scope.row)">设置</el-button>
+          </template>
+        </el-table-column>
+
         <el-table-column prop="email" label="Email"></el-table-column>
 
         <el-table-column prop="admin_type" label="User Type">
@@ -288,6 +295,19 @@
       this.getUserList(1)
     },
     methods: {
+      setCoin (row) {
+        const csrf = (document.cookie.match(/csrftoken=([^;]+)/) || ['', ''])[1]
+        window.fetch('/api/admin/coin/', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+          body: JSON.stringify({user_id: row.id, coin: row.coin})
+        }).then(r => r.json()).then(res => {
+          if (res && !res.error) {
+            this.$set(row, 'coin', res.data.coin)
+          }
+        })
+      },
       // 切换页码回调
       currentChange (page) {
         this.currentPage = page

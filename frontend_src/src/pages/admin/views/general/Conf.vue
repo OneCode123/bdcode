@@ -80,6 +80,43 @@
                 </el-switch>
               </el-form-item>
             </el-col>
+            <el-col :span="8">
+              <el-form-item label="庆祝主标题">
+                <el-input v-model="websiteConfig.ac_celebrate_text" placeholder="恭喜通过"></el-input>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="庆祝副标题">
+                <el-input v-model="websiteConfig.ac_celebrate_subtitle" placeholder="太棒了"></el-input>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="显示副标题">
+                <el-switch
+                  v-model="websiteConfig.ac_celebrate_show_subtitle"
+                  active-color="#13ce66"
+                  inactive-color="#ff4949">
+                </el-switch>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="开启庆祝特效">
+                <el-switch
+                  v-model="websiteConfig.ac_celebrate_enabled"
+                  active-color="#13ce66"
+                  inactive-color="#ff4949">
+                </el-switch>
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="庆祝特效">
+                <el-select v-model="websiteConfig.ac_celebrate_style" placeholder="经典烟花">
+                  <el-option label="经典烟花" value="fireworks"></el-option>
+                  <el-option label="赛博判题 (V4)" value="cyber"></el-option>
+                </el-select>
+                <div style="color:#8492a6;font-size:12px;line-height:1.5;">选择提交通过时播放的庆祝动画；保存后生效。</div>
+              </el-form-item>
+            </el-col>
           </el-col>
         </el-row>
       </el-form>
@@ -119,6 +156,10 @@
       })
       api.getWebsiteConfig().then(res => {
         this.websiteConfig = res.data.data
+        // 庆祝特效风格未设置时默认经典烟花（与旧注入模块行为一致）
+        if (this.websiteConfig.ac_celebrate_style == null) {
+          this.$set(this.websiteConfig, 'ac_celebrate_style', 'fireworks')
+        }
       }).catch(() => {
       })
     },

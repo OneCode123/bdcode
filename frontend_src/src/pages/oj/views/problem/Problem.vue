@@ -207,6 +207,7 @@
   import {FormMixin} from '@oj/components/mixins'
   import {JUDGE_STATUS, CONTEST_STATUS, buildProblemCodeKey} from '@/utils/constants'
   import api from '@oj/api'
+  import { celebrateIfEnabled } from '@oj/utils/acCelebration'
   import {pie, largePie} from './chartData'
 
   // 只显示这些状态的图形占用
@@ -385,6 +386,10 @@
               this.submitted = false
               clearTimeout(this.refreshStatus)
               this.init()
+              // 本次提交判题完成且通过 → 触发庆祝特效（题库页与比赛题目页共用本组件）
+              if (res.data.data.result === 0) {
+                celebrateIfEnabled(this.$store.state.website)
+              }
             } else {
               this.refreshStatus = setTimeout(checkStatus, 2000)
             }
