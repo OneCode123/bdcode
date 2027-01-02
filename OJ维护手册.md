@@ -52,7 +52,7 @@
 
 ## 4. 前端定制方法（最容易踩坑，务必按此做）
 
-OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接补丁打包文件。
+OnlineJudgeFE 早期无源码，`dist.zip` 是打包产物；2026-12-31（`0404a77`）起 `frontend_src/` 已入仓，`/root/oj/newdist.zip` 为源码构建的洁净基线（服务器无 node 环境，日常前端改动仍走模块链注入）。改前端 = 在 `acstyle_staging` 写自包含 IIFE 模块，由 `/root/oj/build_liveN.py` 追加到对应包尾；**前台包 `oj.js` 与管理端包 `admin.js` 相互独立，管理端功能必须追加到 admin 包**（见 §7.13）。
 
 - **不能**用独立外链 `<script src=/static/xxx.js>`：该站点环境下外链脚本**不执行**。
 - 正确做法：把自包含 IIFE **追加到主包 `oj.js` 末尾**（webpack 包尾是 `...}},[0]);`，用 `\n;` 起头再接代码）。
@@ -79,6 +79,7 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 | OI 排名页用户搜索 + 多选对比 Chips（live11；live12 增强） | 注入 oj.js 的 IIFE（`rank_search.js`，仅 `/oi-rank` 生效） | 无需配置 | 搜索框在「OI 排名」标题右侧；联想按用户名/格言，最多同时选 5 人；选中后用「排名对比」卡片（Chips + 柱状图 + 明细表）替换原图表/表格/分页**显示**——原 Vue/ECharts DOM 保留不动，清除全部即还原；数据来自公开接口 `/api/user_rank/?rule=oi`；ACM 排名页及其他页面不受影响。live12 起：点选条目后下拉保持打开可连续多选；已选条目仅主体变灰（`.brs-disabled` 只作用于直接子元素），管理员的周反馈按钮保持可点 |
 | 学员周反馈下载（`rank_feedback.js`，仅管理员；live12 起含搜索下拉条目） | 注入 oj.js 的 IIFE + 后端 `weekly/views.py` 的 `GET /api/weekly/report?username=&days=7` | 仅管理员（前端 `admin_type` 非 Regular User；后端 `@admin_role_required`，匿名返回 `permission-denied`） | 排名表格用户名右侧、OI 排名页搜索下拉每条用户右侧显示「📥周反馈」按钮；点击请求接口生成自包含 HTML 并下载 `<用户名>-一周学习反馈.html`，不会把用户加入对比（按钮 mousedown/click 均阻止冒泡）；周报口径：近 N 天（默认 7，上限 31）提交按 20 分钟间隔聚类估算学习时长；对比卡片明细表暂无该按钮 |
 | 问题页标签知识点拖动排序（`tag_order.js`，仅超管；已打入 live14 及以后主包） | 注入 oj.js 的 IIFE + 后端 `problem/views/oj.py`：`ProblemTagAPI`（`GET /api/problem/tags` 按保存顺序返回）+ `ProblemTagOrderAPI`（`PUT /api/problem/tags/order {ids}`，`@super_admin_required`）+ `problem/urls/oj.py` 路由 `problem_tag_order_api` | 无需配置；顺序存 `options_sysoptions` 表 key `problem_tag_order`（JSON 数组 = 按展示顺序排列的 ProblemTag id） | 问题列表页右侧「标签」面板，超管可见提示「按住标签拖动排序，松手自动保存（仅超管可见）」，松手后 `PUT /api/problem/tags/order`，成功 toast「标签顺序已保存」并刷新；失败 toast「保存失败：…」；**响应非 JSON 时前端一律提示「保存失败（网络）」**（2027-01-01 曾因接口丢失返回 HTML 404 而误报，见 §7.12）。后端校验：ids 为正整数数组、无重复、id 均存在；`GET /api/problem/tags` 始终返回 JSON，已保存顺序在前、未列标签按 id 升序在后 |
+| 后台「新增用户」（单个生成用户）· 注册审批 · 普通管理员管理壳（live15 恢复） | 管理端注入模块 `user_approval.js`（单个生成用户表单 + 待通过注册学员审批卡）、`admin_menu.js`（普通管理员侧边栏「用户管理/公告管理」壳）、`adm_announce.js`（普通管理员公告管理）；后端 `account/views/admin.py` 的 `UserSingleCreateAPI`（`POST /api/admin/user/single/`，`@admin_role_required`）与 `UserApprovalAPI`（`GET/POST /api/admin/user/approval/`） | 无需配置；入口：超管 `/admin/user` 页「生成用户」卡下方；普通管理员侧边栏「用户管理」「公告管理」 | 2026-12-31 源码重建 dist（`0404a77`）后管理包不再含旧 fw 注入脚本，新增用户/审批/普通管理员菜单整体消失（`user_approval.js` 曾被误追加到 oj 包，管理页不加载）；2027-01-02 live15（`build_live15.py`，commit `7c82848`）把三个管理端模块追加进 `admin.9b2…live15.js` 并改 `dist/admin/index.html` 引用。单个生成用户校验：用户名 3-20 位字母数字下划线、真实姓名 ≤50 字、密码 6-20 位、用户名大小写不敏感查重；生成即 `reg_status=approved` 可直接登录；接口单测 `account/tests.py` 的 `UserSingleCreateAPITest`/`UserApprovalAPITest`（11 例） |
 
 ### 金币系统细节
 - 字段：`UserProfile.coin`（表 `user_profile`；User 表名是 `user`），迁移 `account/migrations/0013_userprofile_coin.py`。
@@ -106,12 +107,13 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 4. **改前端后**：确保文件名加了新后缀且 index.html 引用同步，否则浏览器用缓存旧包。用户侧仍需偶尔 Ctrl+Shift+R。
 5. **内存**：实测约 4G + 4G swap（旧记录 1.6G 已过时，2026-12-31 free 核实）；8 人并发做题没问题，几十人同时提交判题会排队（CPU 瓶颈）。
 6. **排名接口分页上限**：`GET /api/user_rank/?offset=&limit=&rule=oi|acm` 走 `utils/api/api.py` 的 `paginate_data`，`limit > 250` 会被静默重置为 10；要拉全量请用 `limit=250` 循环分页（`rank_search.js` 即如此实现）。
-7. **前端模块链**：`/root/oj/acstyle_staging/*.js` 为模块源码（共 17 个，按顺序追加到主包）；按 `/root/oj/build_live14.py` 拼进 `/root/oj/live14work/`（内含断言：模块关键字计数，防止漏合/重复；live14 另断言气泡文案含 +5 且无旧 +10），再 `_zip_live14.py` 生成 `/root/bdcode/dist.zip`；下个版本把 `build_live14.py` 复制为 `build_live15.py` 改 `OUT/OJ_NEW`（以及对应 `_zip_live15.py` 的 SRC）。`/root/oj/newdist.zip` 是洁净基线，不要改。**仓库内 `frontend_modules/` 是 staging 模块的源码镜像**（不参与运行），改完 staging 模块要同步覆盖并随 dist.zip 一起提交推送（live14 对应 `a61bdfb`，镜像同步 `1c0256f`）。
+7. **前端模块链**：`/root/oj/acstyle_staging/*.js` 为模块源码。live15 起：前台主包拼 16 个模块（`announce_admin.js`、`theme.js`、`problem_list.js`、`announce_notes.js`、`coin_badge.js`、`coin_pos.js`、`contest_cards.js`、`code_rain.js`、`tag_order.js`、`problem_relief.js`、`dragon_note.js`、`home_relief.js`、`pl_relief.js`、`status_relief.js`、`rank_feedback.js`、`rank_search.js`），管理包另拼 3 个管理端模块（`user_approval.js`、`admin_menu.js`、`adm_announce.js`）；按 `/root/oj/build_live15.py` 拼进 `/root/oj/live15work/`（内含模块关键字计数断言：防漏合/重复、管理包唯一性、oj 包不得含管理模块），再 `_zip_live15.py` 生成 `/root/bdcode/dist.zip`；下个版本把 `build_live15.py` 复制为 `build_live16.py` 改 `OUT/OJ_NEW/AD_NEW`（以及对应 `_zip_live16.py` 的 SRC）。`/root/oj/newdist.zip` 是洁净基线，不要改。**仓库内 `frontend_modules/` 是 staging 模块与构建脚本 `build_src.py` 的源码镜像**（不参与运行），改完 staging 模块或构建脚本要同步覆盖并随 dist.zip 一起提交推送（live15 对应 `7c82848`）。
 8. **Docker 构建 / apk 源**：`Dockerfile` 已固定 `python:3.12-alpine3.25`（不要改回浮动标签 `python:3.12-alpine`）。Alpine 3.25 的 `/etc/apk/repositories` 是 `https://cdn.alpinelinux.org/v3.25/{main,community}`（**没有 `/alpine/` 前缀**），旧版（如 alpine:3.19）是 `dl-cdn.alpinelinux.org/alpine/...`。Dockerfile 用 `sed -i -E 's#https?://(dl-cdn|cdn)\.alpinelinux\.org/(alpine/)?#https://mirrors.aliyun.com/alpine/#g'` 统一换到阿里云镜像；若只替换 `dl-cdn` 主机，Alpine 3.25 会直连 Fastly 卡死构建。完整重建（含 apk 编译依赖 + pip）约 12 分钟属正常。
 9. **OI 排名搜索下拉事件**：`.brs-drop` 的 mousedown 必须 `e.preventDefault(); e.stopPropagation()`——点选条目会 `renderDrop()` 替换 innerHTML 使 mousedown 目标脱离文档，document 的 outside-click 判定 `drop.contains(t)` 为 false 会把下拉误关。向条目内新增可点元素（如周反馈按钮）时，按钮自身 mousedown/click 也要 `stopPropagation()`，否则会被条目级点击当作“选中对比”。
 10. **导航条全局 `!important` 样式坑**：`theme.js` 注入的 `#oj-bgfx-style` 含 `.ivu-menu-item` 以及 `span:not(...){color:#000!important;font-weight:700!important}`，`home_relief.js` 注入的 `#oj-home-relief-style` 含 `#header .ivu-menu-item{height:48px!important;line-height:48px!important;display:inline-flex!important;...}` 与 `#header .ivu-menu-item{color:#303645!important;font-weight:700}`、`:hover{color:#2d8cf0!important}`。往导航条（`.oj-menu` / `.drop-menu`）加自定义元素时，任何普通声明都会被这些规则压掉（live13 曾因此高度变 48、字色/字重/提示文字颜色全错）。做法：选择器提到 `#header #xxx`（2 个 ID）并在被压的属性上定向 `!important`，状态类（`:hover`、`.is-zero` 等）要写同级别或更高优先级（如 `#header #xxx:hover`），否则会被基础规则反压。验证必须以**真实站点**为准，本地 harness 的简化 CSS 测不出这类冲突。
 11. **迁移文件必须入仓（重建镜像会暴露）**：镜像由 git 构建（`Dockerfile` 里 `COPY ./ /app/` 取的是仓库工作树，redeploy 前会 `git pull --rebase`），磁盘上未提交的迁移文件在别的机器/清理后会消失。2027-01-01 事故：`problem/migrations/0015_auto_20261228_0456.py` 从未提交（DB 已应用该迁移），重建镜像后启动报 `NodeNotFoundError: problem_list.0003 ... depends on nonexistent parent node ('problem', '0015_auto_20261228_0456')`；按 `makemigrations` 推导补回 6 个 JSONField AlterField 入仓（commit `09f1d22`）后恢复。另：`makemigrations --check` 目前仍对 `contest/options/submission` 报同批 JSONField 漂移——**不影响运行，不要顺手生成新迁移**（历史迁移链已上线，改动风险高）。
 12. **后端定制也必须入仓（2027-01-02 标签排序事故，与 §7.11 同类）**：问题页标签拖动排序的保存接口（`ProblemTagOrderAPI` + `ProblemTagAPI` 排序 + `problem/urls/oj.py` 路由）2026-12-28 曾直接写进运行中的容器（`/app`），从未进入 `/root/bdcode` 仓库；2027-01-01 02:22 重建后端镜像后容器文件回到仓库源码，`PUT /api/problem/tags/order` 变成 Django HTML 404（179 字节），前端 `tag_order.js` 的 `response.json()` 解析失败落入 `.catch()`，提示「保存失败（网络）」误导成网络故障。2027-01-02 已把实现按仓库源码补回并加单元测试（commit `2292e97`，`problem/tests.py` 的 `ProblemTagOrderAPITest` 6 例 + 原 `ProblemTagListAPITest` 1 例全过；`problem` 全量套件里 `ProblemAdminAPITest`/`ContestProblemAdminTest` 的 9 个失败是历史遗留的「测试数据含已下线语言 Python2」问题，与标签接口无关）。教训：后端改动只在 `/root/bdcode` 源码里改并提交，`docker cp`/`docker exec` 只能用于临时验证、不能作为上线手段；数据库 `problem_tag_order` 旧值在接口丢失期间一直保留，恢复后无需重设。验证命令：`docker exec oj-oj-backend-1 python3 manage.py test problem.tests.ProblemTagOrderAPITest problem.tests.ProblemTagListAPITest --noinput`。改前备份：`/root/oj/backups_auto/manual/tagorder_bak_20270102/`。
+13. **管理端定制模块必须打进 admin 包（2027-01-02 新增用户/审批/普通管理员菜单消失事故）**：前台 `oj.js` 与管理端 `admin.js` 是两个独立入口（`dist/index.html` vs `dist/admin/index.html`），管理页只加载 `vendor.dll + manifest + vendor + admin.*.js`。2026-12-31 `0404a77` 起 dist 改由 `frontend_src` 源码构建（`/root/oj/newdist.zip` 为新基线），旧 dist 追加在 admin 包尾的 fw 注入脚本（user_approval / admin_menu / adm_announce）全部丢失；`build_live10~14.py` 只改 oj 包且把 `user_approval.js` 错放在 oj 模块链（管理页不加载），导致超管「新增用户」（单个生成用户）表单、待审批注册学员卡、普通管理员侧边栏「用户管理/公告管理」与公告管理全部消失。2027-01-02 live15（commit `7c82848`）修复：`build_live15.py` 的 OJ 模块链移除 `user_approval.js`（16 个），新增 `ADMIN_MODULES=["user_approval.js","admin_menu.js","adm_announce.js"]` 追加到管理包生成 `admin.9b2cb5127e37688aebe0.live15.js`，同步替换 `dist/admin/index.html` 引用；断言管理包含唯一 `id="oja-g-u"`、`/api/admin/user/single/`、`window.__ojaGen`、`window.__ojAnnRender`、三个模块的 `= true;` 守卫各 1 次且管理基线原不含这些标记。**以后从源码重建 dist 或新增管理端功能，必须同步管理包注入逻辑并保持构建断言通过**；仓库 `frontend_modules/build_src.py` 已同步为 live15 构建逻辑（不再读 `/tmp/fwtail.js`）。验证：`docker exec oj-oj-backend-1 python3 manage.py test account.tests.UserSingleCreateAPITest account.tests.UserApprovalAPITest --noinput`（11 例）；改前备份 `/root/oj/backups_auto/manual/adminrestore_bak_20270102/`。
 
 ---
 
@@ -137,14 +139,14 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 
 | 项 | 值 |
 | --- | --- |
-| 最新功能 commit | `2292e97`（2027-01-02：恢复问题页标签排序后端接口 `PUT /api/problem/tags/order` 并加单测；此前 live14 金币气泡 `a61bdfb`、live13 新拟态余额窗 `c4437b3` + 样式对抗修复 `36e4d52`、`frontend_modules/` 镜像同步 `1c0256f`/`222980f`） |
+| 最新功能 commit | `7c82848`（2027-01-02：live15 恢复后台新增用户/注册审批/普通管理员管理壳，管理包注入 user_approval+admin_menu+adm_announce；此前 `2292e97` 恢复标签排序后端接口、live14 `a61bdfb` 金币气泡 +5、live13 `c4437b3`/`36e4d52` 新拟态余额窗） |
 | 最新 commit | 本次手册更新 docs 提交（查看：`git -C /root/bdcode log --oneline -1`） |
 | 基础镜像 | `python:3.12-alpine3.25`（Alpine 3.25；勿改回浮动标签 `python:3.12-alpine`，见 §7.8） |
-| 主包 | `oj.e987d7098a34d82f90df.live14.js`（= 洁净基线 newdist.zip + 17 个模块，构建脚本 `/root/oj/build_live14.py`） |
-| 管理包 | `admin.9b2cb5127e37688aebe0.js`（独立，不含 oj 定制模块） |
+| 主包 | `oj.e987d7098a34d82f90df.live15.js`（= 洁净基线 newdist.zip + 16 个模块，构建脚本 `/root/oj/build_live15.py`） |
+| 管理包 | `admin.9b2cb5127e37688aebe0.live15.js`（= newdist 管理基线 + 3 个管理端模块 `user_approval.js`/`admin_menu.js`/`adm_announce.js`，同上构建脚本） |
 | judge 容器 | 2（oj-judge, oj-judge2） |
 | 金币配置 | 启用=是；主文案=恭喜通过；副标题=AC全部测试点 |
-| 前端回滚备份 | `/root/oj/backups_auto/manual/dist.zip.live12.bak`（live12 的 dist.zip，3442722B）；live13 包在 git 历史 `02dd715`（回滚 live13：`git -C /root/bdcode show 02dd715:dist.zip > dist.zip`）；旧版模块 `/root/oj/acstyle_staging/_bak_coinwin_20270101005935/`（coin_badge.js / coin_pos.js）。回滚：覆盖 dist.zip → commit/push → redeploy |
+| 前端回滚备份 | `/root/oj/backups_auto/manual/dist.zip.live12.bak`（live12）；live13 包在 git 历史 `02dd715`；live14 dist 备份 `/root/oj/backups_auto/manual/adminrestore_bak_20270102/dist.zip.live14.bak`（3445090B，对应 commit `baa495a`）。回滚任一版本：`git -C /root/bdcode show <commit>:dist.zip > dist.zip` 或覆盖备份 → commit/push → redeploy；旧版模块 `/root/oj/acstyle_staging/_bak_*` |
 
 ---
 
@@ -157,7 +159,7 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 - [ ] **页脚悬挂 ICP 备案号**：备案已通过，在后台→网站设置→页脚 HTML 末尾加备案号链接（模板见 §11）。
 - [ ] 磁盘使用 77%（29G/40G）：关注 `data/backend/log`（166M）与日志增长；构建缓存已清 767MB。
 - [ ] 如需 >8 人并发考试：升 CPU/内存 或加 judge（需配套升 CPU）。
-- [ ] 若升级/重建 OnlineJudgeFE 官方包，需重新套用：页脚补丁、烟花/气球/金币前端 IIFE、admin 金币列。
+- [ ] 若升级/重建 OnlineJudgeFE 官方包，需重新套用：页脚补丁、烟花/气球/金币前端 IIFE、admin 金币列，以及管理端模块链（`user_approval.js`/`admin_menu.js`/`adm_announce.js` 必须拼进 admin 包，见 §7.13）。
 
 ---
 
