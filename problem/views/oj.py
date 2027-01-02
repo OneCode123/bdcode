@@ -7,10 +7,21 @@ from submission.models import Submission, JudgeStatus
 from account.models import UserProfile
 from django.db.models import Q, Count
 from utils.api import APIView
-from account.decorators import check_contest_permission
+from account.decorators import check_contest_permission, super_admin_required
+from options.models import SysOptions
 from ..models import ProblemTag, Problem, ProblemRuleType
 from ..serializers import ProblemSerializer, TagSerializer, ProblemSafeSerializer
 from contest.models import ContestRuleType
+
+PROBLEM_TAG_ORDER_OPTION_KEY = "problem_tag_order"
+
+
+def _get_problem_tag_order():
+    """读取超管保存的标签展示顺序（ProblemTag.id 列表）；未设置或数据异常时返回空列表。"""
+    value = SysOptions.objects.filter(key=PROBLEM_TAG_ORDER_OPTION_KEY).values_list("value", flat=True).first()
+    if not isinstance(value, list):
+        return []
+    return [x for x in value if isinstance(x, int) and not isinstance(x, bool) and x > 0]
 
 
 class ProblemTagAPI(APIView):
@@ -19,8 +30,29 @@ class ProblemTagAPI(APIView):
         keyword = request.GET.get("keyword")
         if keyword:
             qs = ProblemTag.objects.filter(name__icontains=keyword)
-        tags = qs.annotate(problem_count=Count("problem")).filter(problem_count__gt=0)
+        tags = list(qs.annotate(problem_count=Count("problem")).filter(problem_count__gt=0))
+        order = _get_problem_tag_order()
+        pos = {tag_id: index for index, tag_id in enumerate(order)}
+        # 已排序的标签按保存顺序排前；未出现在顺序里的标签按 id 升序排在后面，保证结果稳定
+        tags.sort(key=lambda tag: (0, pos[tag.id]) if tag.id in pos else (1, tag.id))
         return self.success(TagSerializer(tags, many=True).data)
+
+
+class ProblemTagOrderAPI(APIView):
+    @super_admin_required
+    def put(self, request):
+        """保存问题页标签的展示顺序（仅超管）：ids 为按期望展示顺序排列的标签 id 列表。"""
+        ids = request.data.get("ids")
+        if not isinstance(ids, list) or any(not isinstance(x, int) or isinstance(x, bool) or x <= 0 for x in ids):
+            return self.error("Parameter error, ids must be a list of positive integers")
+        if len(set(ids)) != len(ids):
+            return self.error("Parameter error, ids contains duplicates")
+        if len(ids) > 0:
+            existing_ids = set(ProblemTag.objects.filter(id__in=ids).values_list("id", flat=True))
+            if existing_ids != set(ids):
+                return self.error("Parameter error, ids contains unknown tag ids")
+        SysOptions.objects.update_or_create(key=PROBLEM_TAG_ORDER_OPTION_KEY, defaults={"value": ids})
+        return self.success()
 
 
 class PickOneAPI(APIView):

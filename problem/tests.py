@@ -74,6 +74,57 @@ class ProblemTagListAPITest(APITestCase):
         self.assertSuccess(resp)
 
 
+class ProblemTagOrderAPITest(APITestCase):
+    def setUp(self):
+        super_admin = self.create_super_admin()
+        self.tags = [ProblemTag.objects.create(name="order-tag-%d" % i) for i in range(3)]
+        problem_data = copy.deepcopy(DEFAULT_PROBLEM_DATA)
+        problem_data["tags"] = []
+        problem = ProblemCreateTestBase.add_problem(problem_data, super_admin)
+        problem.tags.add(*self.tags)
+        self.url = self.reverse("problem_tag_order_api")
+
+    def get_tag_names(self):
+        resp = self.client.get(self.reverse("problem_tag_list_api"))
+        self.assertSuccess(resp)
+        return [tag["name"] for tag in resp.data["data"]]
+
+    def put_order(self, ids):
+        return self.client.put(self.url, data={"ids": ids}, format="json")
+
+    def test_default_order_without_saved_order(self):
+        self.assertEqual(self.get_tag_names(), ["order-tag-0", "order-tag-1", "order-tag-2"])
+
+    def test_super_admin_can_save_tag_order(self):
+        resp = self.put_order([self.tags[2].id, self.tags[0].id, self.tags[1].id])
+        self.assertSuccess(resp)
+        self.assertEqual(self.get_tag_names(), ["order-tag-2", "order-tag-0", "order-tag-1"])
+
+    def test_tags_not_in_saved_order_are_placed_after(self):
+        resp = self.put_order([self.tags[2].id])
+        self.assertSuccess(resp)
+        self.assertEqual(self.get_tag_names(), ["order-tag-2", "order-tag-0", "order-tag-1"])
+
+    def test_non_super_admin_cannot_save_tag_order(self):
+        self.create_user("normal-user", "normal-password")
+        resp = self.put_order([self.tags[1].id, self.tags[0].id])
+        self.assertEqual(resp.data["error"], "permission-denied")
+        self.assertEqual(self.get_tag_names(), ["order-tag-0", "order-tag-1", "order-tag-2"])
+
+    def test_anonymous_cannot_save_tag_order(self):
+        self.client.logout()
+        resp = self.put_order([self.tags[1].id, self.tags[0].id])
+        self.assertEqual(resp.data["error"], "permission-denied")
+
+    def test_invalid_payload_is_rejected(self):
+        invalid_payloads = (None, "1,2", [str(self.tags[0].id)], [True], [0], [self.tags[0].id, self.tags[0].id],
+                            [99999999], [self.tags[0].id, -1])
+        for ids in invalid_payloads:
+            resp = self.put_order(ids)
+            self.assertEqual(resp.data["error"], "error", "payload %r should be rejected" % (ids,))
+        self.assertEqual(self.get_tag_names(), ["order-tag-0", "order-tag-1", "order-tag-2"])
+
+
 class TestCaseUploadAPITest(APITestCase):
     def setUp(self):
         self.api = TestCaseAPI()
