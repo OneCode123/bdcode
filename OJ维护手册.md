@@ -1,7 +1,7 @@
 # 建码信奥 OJ（bdcode）长期维护手册
 
 > 面向后续维护的权威记录。项目：OneCode123/bdcode（QingdaoU/OnlineJudge 2.x 的 fork）。
-> 最近更新：2027-01-01 · 服务器：阿里云 121.43.183.51
+> 最近更新：2027-01-02 · 服务器：阿里云 121.43.183.51
 
 ---
 
@@ -78,6 +78,7 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 | 未登录隐藏题目列表 | `problem/views/oj.py` ProblemAPI.get 列表分支 | — | 匿名返回「请先登录…」；题目详情不受影响 |
 | OI 排名页用户搜索 + 多选对比 Chips（live11；live12 增强） | 注入 oj.js 的 IIFE（`rank_search.js`，仅 `/oi-rank` 生效） | 无需配置 | 搜索框在「OI 排名」标题右侧；联想按用户名/格言，最多同时选 5 人；选中后用「排名对比」卡片（Chips + 柱状图 + 明细表）替换原图表/表格/分页**显示**——原 Vue/ECharts DOM 保留不动，清除全部即还原；数据来自公开接口 `/api/user_rank/?rule=oi`；ACM 排名页及其他页面不受影响。live12 起：点选条目后下拉保持打开可连续多选；已选条目仅主体变灰（`.brs-disabled` 只作用于直接子元素），管理员的周反馈按钮保持可点 |
 | 学员周反馈下载（`rank_feedback.js`，仅管理员；live12 起含搜索下拉条目） | 注入 oj.js 的 IIFE + 后端 `weekly/views.py` 的 `GET /api/weekly/report?username=&days=7` | 仅管理员（前端 `admin_type` 非 Regular User；后端 `@admin_role_required`，匿名返回 `permission-denied`） | 排名表格用户名右侧、OI 排名页搜索下拉每条用户右侧显示「📥周反馈」按钮；点击请求接口生成自包含 HTML 并下载 `<用户名>-一周学习反馈.html`，不会把用户加入对比（按钮 mousedown/click 均阻止冒泡）；周报口径：近 N 天（默认 7，上限 31）提交按 20 分钟间隔聚类估算学习时长；对比卡片明细表暂无该按钮 |
+| 问题页标签知识点拖动排序（`tag_order.js`，仅超管；已打入 live14 及以后主包） | 注入 oj.js 的 IIFE + 后端 `problem/views/oj.py`：`ProblemTagAPI`（`GET /api/problem/tags` 按保存顺序返回）+ `ProblemTagOrderAPI`（`PUT /api/problem/tags/order {ids}`，`@super_admin_required`）+ `problem/urls/oj.py` 路由 `problem_tag_order_api` | 无需配置；顺序存 `options_sysoptions` 表 key `problem_tag_order`（JSON 数组 = 按展示顺序排列的 ProblemTag id） | 问题列表页右侧「标签」面板，超管可见提示「按住标签拖动排序，松手自动保存（仅超管可见）」，松手后 `PUT /api/problem/tags/order`，成功 toast「标签顺序已保存」并刷新；失败 toast「保存失败：…」；**响应非 JSON 时前端一律提示「保存失败（网络）」**（2027-01-01 曾因接口丢失返回 HTML 404 而误报，见 §7.12）。后端校验：ids 为正整数数组、无重复、id 均存在；`GET /api/problem/tags` 始终返回 JSON，已保存顺序在前、未列标签按 id 升序在后 |
 
 ### 金币系统细节
 - 字段：`UserProfile.coin`（表 `user_profile`；User 表名是 `user`），迁移 `account/migrations/0013_userprofile_coin.py`。
@@ -110,6 +111,7 @@ OnlineJudgeFE **没有源码**，`dist.zip` 是打包产物。改前端 = 直接
 9. **OI 排名搜索下拉事件**：`.brs-drop` 的 mousedown 必须 `e.preventDefault(); e.stopPropagation()`——点选条目会 `renderDrop()` 替换 innerHTML 使 mousedown 目标脱离文档，document 的 outside-click 判定 `drop.contains(t)` 为 false 会把下拉误关。向条目内新增可点元素（如周反馈按钮）时，按钮自身 mousedown/click 也要 `stopPropagation()`，否则会被条目级点击当作“选中对比”。
 10. **导航条全局 `!important` 样式坑**：`theme.js` 注入的 `#oj-bgfx-style` 含 `.ivu-menu-item` 以及 `span:not(...){color:#000!important;font-weight:700!important}`，`home_relief.js` 注入的 `#oj-home-relief-style` 含 `#header .ivu-menu-item{height:48px!important;line-height:48px!important;display:inline-flex!important;...}` 与 `#header .ivu-menu-item{color:#303645!important;font-weight:700}`、`:hover{color:#2d8cf0!important}`。往导航条（`.oj-menu` / `.drop-menu`）加自定义元素时，任何普通声明都会被这些规则压掉（live13 曾因此高度变 48、字色/字重/提示文字颜色全错）。做法：选择器提到 `#header #xxx`（2 个 ID）并在被压的属性上定向 `!important`，状态类（`:hover`、`.is-zero` 等）要写同级别或更高优先级（如 `#header #xxx:hover`），否则会被基础规则反压。验证必须以**真实站点**为准，本地 harness 的简化 CSS 测不出这类冲突。
 11. **迁移文件必须入仓（重建镜像会暴露）**：镜像由 git 构建（`Dockerfile` 里 `COPY ./ /app/` 取的是仓库工作树，redeploy 前会 `git pull --rebase`），磁盘上未提交的迁移文件在别的机器/清理后会消失。2027-01-01 事故：`problem/migrations/0015_auto_20261228_0456.py` 从未提交（DB 已应用该迁移），重建镜像后启动报 `NodeNotFoundError: problem_list.0003 ... depends on nonexistent parent node ('problem', '0015_auto_20261228_0456')`；按 `makemigrations` 推导补回 6 个 JSONField AlterField 入仓（commit `09f1d22`）后恢复。另：`makemigrations --check` 目前仍对 `contest/options/submission` 报同批 JSONField 漂移——**不影响运行，不要顺手生成新迁移**（历史迁移链已上线，改动风险高）。
+12. **后端定制也必须入仓（2027-01-02 标签排序事故，与 §7.11 同类）**：问题页标签拖动排序的保存接口（`ProblemTagOrderAPI` + `ProblemTagAPI` 排序 + `problem/urls/oj.py` 路由）2026-12-28 曾直接写进运行中的容器（`/app`），从未进入 `/root/bdcode` 仓库；2027-01-01 02:22 重建后端镜像后容器文件回到仓库源码，`PUT /api/problem/tags/order` 变成 Django HTML 404（179 字节），前端 `tag_order.js` 的 `response.json()` 解析失败落入 `.catch()`，提示「保存失败（网络）」误导成网络故障。2027-01-02 已把实现按仓库源码补回并加单元测试（commit `2292e97`，`problem/tests.py` 的 `ProblemTagOrderAPITest` 6 例 + 原 `ProblemTagListAPITest` 1 例全过；`problem` 全量套件里 `ProblemAdminAPITest`/`ContestProblemAdminTest` 的 9 个失败是历史遗留的「测试数据含已下线语言 Python2」问题，与标签接口无关）。教训：后端改动只在 `/root/bdcode` 源码里改并提交，`docker cp`/`docker exec` 只能用于临时验证、不能作为上线手段；数据库 `problem_tag_order` 旧值在接口丢失期间一直保留，恢复后无需重设。验证命令：`docker exec oj-oj-backend-1 python3 manage.py test problem.tests.ProblemTagOrderAPITest problem.tests.ProblemTagListAPITest --noinput`。改前备份：`/root/oj/backups_auto/manual/tagorder_bak_20270102/`。
 
 ---
 
@@ -135,7 +137,7 @@ curl -s http://121.43.183.51/ | grep -o 'oj[^"]*js'
 
 | 项 | 值 |
 | --- | --- |
-| 最新功能 commit | `a61bdfb`（live14：金币气泡提示文案对齐后端 AC 新题 +5）；live13 新拟态余额窗 `c4437b3` + 样式对抗站点 `!important` 修复 `36e4d52`；`frontend_modules/` 镜像同步 `1c0256f`（live14）/ `222980f`（live13） |
+| 最新功能 commit | `2292e97`（2027-01-02：恢复问题页标签排序后端接口 `PUT /api/problem/tags/order` 并加单测；此前 live14 金币气泡 `a61bdfb`、live13 新拟态余额窗 `c4437b3` + 样式对抗修复 `36e4d52`、`frontend_modules/` 镜像同步 `1c0256f`/`222980f`） |
 | 最新 commit | 本次手册更新 docs 提交（查看：`git -C /root/bdcode log --oneline -1`） |
 | 基础镜像 | `python:3.12-alpine3.25`（Alpine 3.25；勿改回浮动标签 `python:3.12-alpine`，见 §7.8） |
 | 主包 | `oj.e987d7098a34d82f90df.live14.js`（= 洁净基线 newdist.zip + 17 个模块，构建脚本 `/root/oj/build_live14.py`） |
