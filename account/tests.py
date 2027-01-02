@@ -12,7 +12,7 @@ from utils.api.tests import APIClient, APITestCase
 from utils.shortcuts import rand_str
 from options.options import SysOptions
 
-from .models import AdminType, ProblemPermission, User
+from .models import AdminType, ProblemPermission, User, UserProfile
 from utils.constants import ContestRuleType
 
 
@@ -644,3 +644,101 @@ class OpenAPIAppkeyAPITest(APITestCase):
         resp = self.client.post(self.url, data={})
         self.assertSuccess(resp)
         self.assertEqual(resp.data["data"]["appkey"], User.objects.get(username=self.user.username).open_api_appkey)
+
+
+class UserSingleCreateAPITest(APITestCase):
+    def setUp(self):
+        self.url = self.reverse("user_single_create_api")
+        self.data = {"username": "stu_single", "real_name": "张三", "password": "pass123456"}
+
+    def test_super_admin_can_create_single_user(self):
+        self.create_super_admin()
+        resp = self.client.post(self.url, data=self.data)
+        self.assertSuccess(resp)
+        self.assertEqual(resp.data["data"]["username"], "stu_single")
+        user = User.objects.get(username="stu_single")
+        self.assertEqual(user.reg_status, "approved")
+        self.assertTrue(user.check_password("pass123456"))
+        self.assertEqual(UserProfile.objects.get(user=user).real_name, "张三")
+
+    def test_admin_can_create_single_user(self):
+        self.create_admin()
+        resp = self.client.post(self.url, data=self.data)
+        self.assertSuccess(resp)
+        self.assertTrue(User.objects.filter(username="stu_single").exists())
+
+    def test_regular_user_cannot_create_single_user(self):
+        self.create_user("normal", "normal123")
+        resp = self.client.post(self.url, data=self.data)
+        self.assertEqual(resp.data["error"], "login-required")
+        self.assertFalse(User.objects.filter(username="stu_single").exists())
+
+    def test_anonymous_cannot_create_single_user(self):
+        resp = self.client.post(self.url, data=self.data)
+        self.assertEqual(resp.data["error"], "login-required")
+
+    def test_invalid_payload_is_rejected(self):
+        self.create_super_admin()
+        invalid = [
+            (dict(self.data, username="ab"), "用户名需为3-20位字母、数字或下划线"),
+            (dict(self.data, username="bad name"), "用户名需为3-20位字母、数字或下划线"),
+            (dict(self.data, real_name=""), "请填写真实姓名（50字以内）"),
+            (dict(self.data, password="12345"), "密码长度需在6-20位之间"),
+            (dict(self.data, password="x" * 21), "密码长度需在6-20位之间"),
+        ]
+        for payload, msg in invalid:
+            resp = self.client.post(self.url, data=payload)
+            self.assertFailed(resp, msg)
+        self.assertFalse(User.objects.filter(username__iexact="stu_single").exists())
+
+    def test_duplicate_username_is_rejected_case_insensitively(self):
+        self.create_super_admin()
+        self.create_user("Stu_Single", "pass123456", login=False)
+        resp = self.client.post(self.url, data=self.data)
+        self.assertFailed(resp, "用户名已存在")
+
+
+class UserApprovalAPITest(APITestCase):
+    def setUp(self):
+        self.url = self.reverse("user_approval_api")
+        self.pending = User.objects.create(username="pending_user", email="p@test.com", reg_status="pending")
+        self.pending.set_password("pass123456")
+        self.pending.save()
+
+    def test_admin_can_list_pending_users(self):
+        self.create_admin()
+        resp = self.client.get(self.url)
+        self.assertSuccess(resp)
+        self.assertEqual([u["username"] for u in resp.data["data"]], ["pending_user"])
+
+    def test_regular_user_cannot_list(self):
+        self.create_user("normal", "normal123")
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.data["error"], "login-required")
+
+    def test_admin_can_approve_user(self):
+        self.create_admin()
+        resp = self.client.post(self.url, data={"user_ids": [self.pending.id], "action": "approve"})
+        self.assertSuccess(resp)
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.reg_status, "approved")
+
+    def test_reject_requires_note_and_records_it(self):
+        self.create_admin()
+        resp = self.client.post(self.url, data={"user_ids": [self.pending.id], "action": "reject"})
+        self.assertFailed(resp, "请填写拒绝原因")
+        resp = self.client.post(self.url, data={"user_ids": [self.pending.id], "action": "reject", "note": "非本校学员"})
+        self.assertSuccess(resp)
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.reg_status, "rejected")
+        self.assertEqual(self.pending.reg_note, "非本校学员")
+        resp = self.client.post(self.url, data={"user_ids": [self.pending.id], "action": "reset"})
+        self.assertSuccess(resp)
+        self.pending.refresh_from_db()
+        self.assertEqual(self.pending.reg_status, "pending")
+        self.assertIsNone(self.pending.reg_note)
+
+    def test_invalid_action_is_rejected(self):
+        self.create_admin()
+        resp = self.client.post(self.url, data={"user_ids": [self.pending.id], "action": "delete"})
+        self.assertFailed(resp, "参数错误")
